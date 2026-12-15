@@ -22,10 +22,35 @@
   --serif:"Iowan Old Style","Palatino Linotype",Palatino,Georgia,serif;
   --sans:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
   --safe-b:env(safe-area-inset-bottom,0px); --safe-t:env(safe-area-inset-top,0px);
+  --rule:rgba(140,100,60,.13); --sky-ink:#2b2420;
 }
 @media (prefers-color-scheme: dark){
-  :root{--bg:#1d1916;--card:#27221e;--ink:#f1e8dc;--soft:#a99a8b;--line:#3a332d;--chip:#352e28;--shadow:0 1px 2px rgba(0,0,0,.3);}
+  :root:not([data-theme="light"]){--bg:#000;--card:#141210;--ink:#f3ebe0;--soft:#a69686;--line:#2a2521;--chip:#221e1a;--rule:rgba(255,235,210,.08);--shadow:none;}
 }
+:root[data-theme="dark"]{--bg:#000;--card:#141210;--ink:#f3ebe0;--soft:#a69686;--line:#2a2521;--chip:#221e1a;--rule:rgba(255,235,210,.08);--shadow:none;}
+#sky,#fx{position:fixed;inset:0;z-index:0;pointer-events:none;transition:background 1.5s}
+#fx{width:100%;height:100%}
+.topbar,main.wrap{position:relative;z-index:1}
+.topbar .brand,.topbar .iconbtn{color:var(--sky-ink)}
+.page-head h1,.page-head .eyebrow,.page-head .back{color:var(--sky-ink)}
+body.has-hero{padding-top:0}
+.has-hero .topbar{position:absolute;top:var(--safe-t);left:0;right:0;z-index:5}
+.has-hero .topbar .brand,.has-hero .topbar .iconbtn{color:#fff;text-shadow:0 1px 6px rgba(0,0,0,.45)}
+/* hero cover */
+.hero{position:relative;margin:-12px -18px 16px;height:calc(min(48vh,440px) + var(--safe-t));overflow:hidden;border-radius:0 0 28px 28px;background:#7a6c60;box-shadow:0 10px 30px rgba(40,25,15,.18)}
+.hero .img{position:absolute;inset:-48px;background-size:cover;background-position:center;will-change:transform;transition:opacity .6s}
+.hero .shade{position:absolute;inset:0;background:linear-gradient(180deg,rgba(0,0,0,.35) 0%,rgba(0,0,0,0) 28%,rgba(0,0,0,0) 45%,rgba(0,0,0,.62) 100%)}
+.hero .ov{position:absolute;left:20px;right:20px;bottom:20px;color:#fff;z-index:2;will-change:opacity}
+.hero .eyebrow{color:rgba(255,255,255,.85)}
+.hero h1{color:#fff;font-size:34px;text-shadow:0 2px 12px rgba(0,0,0,.35);margin:2px 0 6px}
+.hwx{font-size:15px;color:rgba(255,255,255,.95);text-shadow:0 1px 6px rgba(0,0,0,.4)}
+.hwx b{font-family:var(--serif);font-size:22px}
+.hero .chip{display:inline-block;margin-top:8px;background:rgba(255,255,255,.2);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);border-radius:999px;padding:4px 10px;font-size:13px;font-weight:600}
+.coverbtn{position:absolute;right:16px;bottom:20px;z-index:3;background:rgba(255,255,255,.22);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);color:#fff;border-radius:999px;padding:8px 12px;font-size:14px;font-weight:600;cursor:pointer}
+.hero.noimg .img{display:none}
+#view.enter{animation:viewin .38s ease}
+@keyframes viewin{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
+@media (prefers-reduced-motion: reduce){*{animation:none!important;transition:none!important}}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html,body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 var(--sans)}
 body{padding-top:var(--safe-t);padding-bottom:calc(76px + var(--safe-b));min-height:100vh}
@@ -83,9 +108,45 @@ textarea:focus,input:focus,select:focus{outline:2px solid var(--accent-2);outlin
 .ph{aspect-ratio:1;border-radius:10px;overflow:hidden;background:var(--chip);border:0;padding:0;position:relative}
 .ph img{width:100%;height:100%;object-fit:cover;display:block}
 .ph.add{display:flex;align-items:center;justify-content:center;font-size:30px;color:var(--soft);border:2px dashed var(--line);background:none;cursor:pointer}
-/* summary */
-.summary p{margin:0 0 10px;font-family:var(--serif);font-size:18px;line-height:1.6}
+/* living mic */
+.mic .bars{display:flex;gap:5px;align-items:center;height:44px}
+.mic .bars i{display:block;width:5px;height:10px;border-radius:3px;background:#fff;animation:bar .9s ease-in-out infinite}
+.mic .bars i:nth-child(2){animation-delay:.15s}.mic .bars i:nth-child(3){animation-delay:.3s}.mic .bars i:nth-child(4){animation-delay:.45s}.mic .bars i:nth-child(5){animation-delay:.6s}
+.mic.loud .bars i{animation-duration:.42s}
+@keyframes bar{0%,100%{height:8px}50%{height:36px}}
+/* summary: diary page */
+.paper .summary{background-image:repeating-linear-gradient(to bottom,transparent 0,transparent 31px,var(--rule) 31px,var(--rule) 32px)}
+.summary p{margin:0 0 32px;font-family:var(--serif);font-size:19px;line-height:32px}
 .summary p:last-child{margin-bottom:0}
+.summary p:first-child::first-letter{float:left;font-size:62px;line-height:54px;padding:4px 8px 0 0;color:var(--accent);font-family:var(--serif);font-weight:600}
+.fadein p{opacity:0;animation:fadeup .9s ease forwards}
+@keyframes fadeup{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+/* polaroids */
+.pol-row{display:flex;gap:16px;overflow-x:auto;scroll-snap-type:x mandatory;padding:10px 18px 18px;margin:0 -18px;scrollbar-width:none}
+.pol-row::-webkit-scrollbar{display:none}
+.pol{flex:0 0 48%;max-width:210px;scroll-snap-align:center;background:#fffdf8;color:#2b2420;padding:10px 10px 14px;border-radius:3px;box-shadow:0 6px 18px rgba(40,25,15,.22);transform:rotate(-2deg);cursor:pointer;text-align:left;border:0}
+.pol:nth-child(even){transform:rotate(1.8deg)}
+.pol .pi{aspect-ratio:1;background:#efe6d8 center/cover;display:flex;align-items:center;justify-content:center;font-size:44px}
+.pol .ago{font-size:12px;color:#8a7a6a;margin-top:8px;font-weight:600}
+.pol .cap{font-family:var(--serif);font-style:italic;font-size:15px;line-height:1.4;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+/* calendar */
+.seg{display:inline-flex;background:var(--chip);border-radius:11px;padding:3px;margin-bottom:12px}
+.seg button{border:0;background:none;padding:6px 14px;border-radius:8px;font-weight:600;font-size:14px;color:var(--soft)}
+.seg button.on{background:var(--card);color:var(--ink);box-shadow:var(--shadow)}
+.calhead{display:flex;align-items:center;justify-content:space-between;margin:4px 0 10px}
+.calhead button{background:var(--card);border:1px solid var(--line);border-radius:10px;width:38px;height:38px;font-size:18px}
+.cal{display:grid;grid-template-columns:repeat(7,1fr);gap:5px}
+.cal .h{text-align:center;font-size:11px;color:var(--soft);font-weight:700;padding-bottom:2px}
+.cal .c{aspect-ratio:1;border-radius:10px;background:var(--card) center/cover;border:1px solid var(--line);position:relative;overflow:hidden;padding:0;cursor:pointer}
+.cal .c .n{position:absolute;top:3px;left:6px;font-size:12px;font-weight:700}
+.cal .c.ph{border:0}
+.cal .c.ph .n{color:#fff;text-shadow:0 1px 4px rgba(0,0,0,.6)}
+.cal .c .e{position:absolute;bottom:2px;right:4px;font-size:15px}
+.cal .c .dot{position:absolute;bottom:5px;left:6px;width:6px;height:6px;border-radius:50%;background:var(--accent)}
+.cal .c.today{outline:2px solid var(--accent);outline-offset:1px}
+.cal .c.blank{background:none;border:0;cursor:default}
+.cal .c.none{opacity:.55;cursor:default}
+.confetti{position:fixed;inset:0;z-index:90;pointer-events:none;width:100%;height:100%}
 .recap ul{margin:6px 0 10px;padding-left:20px}
 .recap li{margin:4px 0}
 .recap p{margin:0 0 8px}
@@ -117,6 +178,7 @@ input.in,select.in{width:100%;border:1px solid var(--line);border-radius:12px;ba
 .viewer img{flex:1;min-height:0;object-fit:contain;width:100%}
 .viewer .bar{display:flex;justify-content:space-between;padding:calc(10px + var(--safe-t)) 14px 10px;color:#fff}
 .viewer .bar button{background:rgba(255,255,255,.14);border:0;color:#fff;border-radius:10px;padding:8px 12px;font-weight:600}
+.viewer .bar.bottom{padding:10px 14px calc(14px + var(--safe-b));justify-content:center;gap:10px}
 .toast{position:fixed;left:50%;bottom:calc(90px + var(--safe-b));transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:12px;font-size:14px;z-index:70;max-width:88vw;text-align:center;box-shadow:var(--shadow)}
 .spin{display:inline-block;width:14px;height:14px;border:2px solid var(--line);border-top-color:var(--accent);border-radius:50%;animation:sp .8s linear infinite;vertical-align:-2px;margin-right:6px}
 @keyframes sp{to{transform:rotate(360deg)}}
@@ -125,6 +187,7 @@ input.in,select.in{width:100%;border:1px solid var(--line);border-radius:12px;ba
 </style>
 </head>
 <body>
+<div id="sky"></div><canvas id="fx"></canvas>
 <div class="topbar">
   <div class="brand"><i></i>My Life</div>
   <button class="iconbtn" data-act="tab" data-tab="settings" aria-label="Settings">⚙︎</button>
@@ -176,7 +239,7 @@ function blobUrl(key, blob) {
 }
 function dropUrls(id) { for (const k of [id + ":t", id + ":f"]) { if (urlCache.has(k)) { URL.revokeObjectURL(urlCache.get(k)); urlCache.delete(k); } } }
 function paras(text) {
-  return esc(text).split(/\n{2,}|\n/).map(p => p.trim()).filter(Boolean).map(p => `<p>${p}</p>`).join("");
+  return esc(text).split(/\n{2,}|\n/).map(p => p.trim()).filter(Boolean).map((p, i) => `<p style="animation-delay:${(i * .45).toFixed(2)}s">${p}</p>`).join("");
 }
 function mdLite(text) {
   const lines = esc(text).replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>").split("\n");
@@ -198,13 +261,16 @@ const DB = {
   db: null,
   open() {
     return new Promise((res, rej) => {
-      const r = indexedDB.open("mylife", 1);
-      r.onupgradeneeded = () => {
+      const r = indexedDB.open("mylife", 2);
+      r.onupgradeneeded = ev => {
         const d = r.result;
-        d.createObjectStore("entries", { keyPath: "id" }).createIndex("date", "date");
-        d.createObjectStore("photos", { keyPath: "id" }).createIndex("date", "date");
-        d.createObjectStore("days", { keyPath: "date" });
-        d.createObjectStore("recaps", { keyPath: "id" });
+        if (ev.oldVersion < 1) {
+          d.createObjectStore("entries", { keyPath: "id" }).createIndex("date", "date");
+          d.createObjectStore("photos", { keyPath: "id" }).createIndex("date", "date");
+          d.createObjectStore("days", { keyPath: "date" });
+          d.createObjectStore("recaps", { keyPath: "id" });
+        }
+        if (ev.oldVersion < 2) d.createObjectStore("meta", { keyPath: "key" });
       };
       r.onsuccess = () => { this.db = r.result; res(); };
       r.onerror = () => rej(r.error);
@@ -269,10 +335,173 @@ async function getConditions(force) {
     if (w) day.weather = { hi: w.hi, lo: w.lo, code: w.dayCode ?? w.code };
     if (place) { day.places = [...new Set([...(day.places || []), place])]; }
     await DB.put("days", day);
+    applySky();
     return c;
   })().finally(() => { state.condP = null; });
   return state.condP;
 }
+
+/* ---------- look & feel: theme, sky, particles, cover, tilt, confetti ---------- */
+const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
+function applyTheme() {
+  const t = S.get("theme", "auto");
+  if (t === "auto") document.documentElement.removeAttribute("data-theme"); else document.documentElement.dataset.theme = t;
+}
+const isDark = () => { const t = S.get("theme", "auto"); return t === "dark" || (t === "auto" && matchMedia("(prefers-color-scheme: dark)").matches); };
+function mix(a, b, t) {
+  const p = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
+  const A = p(a), B = p(b);
+  return "#" + A.map((v, i) => Math.round(v + (B[i] - v) * t).toString(16).padStart(2, "0")).join("");
+}
+let todayCode = null;
+function skyColors() {
+  const now = new Date(), h = now.getHours() + now.getMinutes() / 60;
+  const code = state.cond?.code ?? todayCode;
+  let top, mid, ink = "#2b2420", night = false;
+  if (h < 5 || h >= 21) { top = "#0b1730"; mid = "#24345e"; ink = "#fff"; night = true; }
+  else if (h < 8) { top = "#f09a76"; mid = "#f7d2ab"; }
+  else if (h < 17) { top = "#86bde8"; mid = "#d3e8f5"; }
+  else if (h < 19.5) { top = "#e7845a"; mid = "#f3c394"; }
+  else { top = "#3a2d5c"; mid = "#80607f"; ink = "#fff"; night = true; }
+  if (code != null && code >= 3 && !night) { top = mix(top, "#8a9199", .6); mid = mix(mid, "#cdd0d4", .6); }
+  if (isDark()) { top = mix(top, "#000000", .45); mid = mix(mid, "#000000", .62); ink = "#fff"; }
+  return { top, mid, ink, code };
+}
+function applySky() {
+  const s = skyColors(); state.sky = s;
+  $("#sky").style.background = `linear-gradient(180deg, ${s.top} 0%, ${s.mid} 34%, var(--bg) 68%)`;
+  document.documentElement.style.setProperty("--sky-ink", s.ink);
+  const hero = $("#hero"); if (hero && hero.classList.contains("noimg")) hero.style.background = `linear-gradient(160deg, ${s.top}, ${s.mid})`;
+  setParticles(s.code);
+}
+const fx = { kind: null, parts: [], raf: 0 };
+function setParticles(code) {
+  let kind = null;
+  if (code != null) {
+    if ([71, 73, 75, 77, 85, 86].includes(code)) kind = "snow";
+    else if ((code >= 51 && code <= 67) || (code >= 80 && code <= 82) || code >= 95) kind = "rain";
+  }
+  if (reduced) kind = null;
+  if (kind === fx.kind) return;
+  fx.kind = kind; cancelAnimationFrame(fx.raf);
+  const c = $("#fx"), ctx = c.getContext("2d");
+  const size = () => { const r = devicePixelRatio || 1; c.width = innerWidth * r; c.height = innerHeight * r; ctx.setTransform(r, 0, 0, r, 0, 0); };
+  size(); window.onresize = size;
+  if (!kind) { ctx.clearRect(0, 0, c.width, c.height); return; }
+  const mk = (fresh) => kind === "snow"
+    ? { x: Math.random() * innerWidth, y: fresh ? Math.random() * innerHeight : -10, r: 1 + Math.random() * 2.6, vy: .35 + Math.random() * .9, ph: Math.random() * 6.28 }
+    : { x: Math.random() * (innerWidth + 100), y: fresh ? Math.random() * innerHeight : -20, l: 10 + Math.random() * 10, vy: 7 + Math.random() * 5 };
+  fx.parts = Array.from({ length: kind === "snow" ? 70 : 90 }, () => mk(true));
+  const loop = () => {
+    fx.raf = requestAnimationFrame(loop);
+    if (document.hidden) return;
+    ctx.clearRect(0, 0, innerWidth, innerHeight);
+    if (kind === "snow") {
+      ctx.fillStyle = "rgba(255,255,255,.9)";
+      for (const p of fx.parts) {
+        p.y += p.vy; p.ph += .02; p.x += Math.sin(p.ph) * .4;
+        if (p.y > innerHeight + 5) Object.assign(p, mk(false));
+        ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, 6.283); ctx.fill();
+      }
+    } else {
+      ctx.strokeStyle = state.sky?.ink === "#fff" ? "rgba(255,255,255,.45)" : "rgba(70,95,130,.35)"; ctx.lineWidth = 1.2; ctx.beginPath();
+      for (const p of fx.parts) {
+        p.y += p.vy; p.x -= p.vy * .18;
+        if (p.y > innerHeight + 20) Object.assign(p, mk(false));
+        ctx.moveTo(p.x, p.y); ctx.lineTo(p.x + p.l * .18, p.y - p.l);
+      }
+      ctx.stroke();
+    }
+  };
+  loop();
+}
+
+async function coverSource() {
+  const mode = S.get("coverMode", "pinned"), today = dkey();
+  if (mode === "today") {
+    const d = await getDay(today);
+    if (d.cover) { const p = await DB.get("photos", d.cover); if (p) return { key: p.id + ":f", blob: p.blob }; }
+  }
+  if (mode === "rotate") {
+    const favs = (await DB.all("photos")).filter(p => p.fav).sort((a, b) => a.ts - b.ts);
+    if (favs.length) { const p = favs[Math.floor(parseKey(today).getTime() / 864e5) % favs.length]; return { key: p.id + ":f", blob: p.blob }; }
+  }
+  const m = await DB.get("meta", "cover");
+  return m?.blob ? { key: "cover:" + m.at, blob: m.blob } : null;
+}
+async function fillCover() {
+  const hero = $("#hero"); if (!hero) return;
+  const src = await coverSource();
+  const img = $("#heroImg"); if (!img) return;
+  hero.classList.toggle("noimg", !src);
+  if (src) { img.style.backgroundImage = `url("${blobUrl(src.key, src.blob)}")`; hero.style.background = "#3a302a"; }
+  else hero.style.background = `linear-gradient(160deg, ${state.sky?.top || "#86bde8"}, ${state.sky?.mid || "#d3e8f5"})`;
+  const lbl = $("#coverLbl"); if (lbl) lbl.textContent = src ? "🖼" : "＋ Cover photo";
+  updateHero();
+}
+async function setCover(blob) {
+  await DB.put("meta", { key: "cover", blob, at: Date.now() });
+  S.set("coverMode", "pinned");
+  fillCover();
+}
+async function coverFromFile(file) {
+  try {
+    const { img, url } = await loadImg(file);
+    const blob = await resizeTo(img, 2200, .88); URL.revokeObjectURL(url);
+    await setCover(blob); toast("Cover photo updated");
+  } catch { toast("That photo couldn't be used"); }
+}
+const tilt = { x: 0, y: 0, tx: 0, ty: 0, on: false };
+function updateHero() {
+  const img = $("#heroImg"); if (!img) return;
+  const y = Math.max(0, window.scrollY);
+  img.style.transform = `translate3d(${tilt.x.toFixed(1)}px, ${(y * .45 + tilt.y).toFixed(1)}px, 0) scale(${(1 + y / 1400).toFixed(3)})`;
+  const ov = $("#hero .ov"); if (ov) ov.style.opacity = Math.max(0, 1 - y / 260).toFixed(2);
+}
+window.addEventListener("scroll", () => requestAnimationFrame(updateHero), { passive: true });
+function onOrient(e) {
+  if (e.gamma == null) return;
+  const cl = (v, m) => Math.max(-m, Math.min(m, v));
+  tilt.tx = cl(e.gamma, 25) / 25 * -20; tilt.ty = cl((e.beta || 45) - 45, 25) / 25 * -14;
+}
+function tiltLoop() {
+  if (!tilt.on) return;
+  tilt.x += (tilt.tx - tilt.x) * .08; tilt.y += (tilt.ty - tilt.y) * .08;
+  updateHero(); requestAnimationFrame(tiltLoop);
+}
+async function enableTilt(fromGesture) {
+  if (reduced || tilt.on) return true;
+  const DOE = window.DeviceOrientationEvent;
+  if (!DOE) return false;
+  if (typeof DOE.requestPermission === "function") {
+    if (!fromGesture) return false;
+    try { if (await DOE.requestPermission() !== "granted") return false; } catch { return false; }
+  }
+  window.addEventListener("deviceorientation", onOrient); tilt.on = true; tiltLoop(); return true;
+}
+function disableTilt() { tilt.on = false; window.removeEventListener("deviceorientation", onOrient); tilt.x = tilt.y = tilt.tx = tilt.ty = 0; updateHero(); }
+
+function confetti() {
+  if (reduced) return;
+  const c = document.createElement("canvas"); c.className = "confetti"; document.body.appendChild(c);
+  const r = devicePixelRatio || 1, ctx = c.getContext("2d"); c.width = innerWidth * r; c.height = innerHeight * r; ctx.scale(r, r);
+  const cols = ["#c4553a", "#e07a52", "#f2c14e", "#4f7a5a", "#6aa6d8", "#ffffff"];
+  const ps = Array.from({ length: 150 }, () => ({ x: innerWidth / 2, y: innerHeight * .75, vx: (Math.random() - .5) * 14, vy: -9 - Math.random() * 10, s: 5 + Math.random() * 6, a: Math.random() * 6.28, va: (Math.random() - .5) * .3, c: cols[Math.floor(Math.random() * cols.length)] }));
+  const t0 = performance.now();
+  const step = t => {
+    ctx.clearRect(0, 0, innerWidth, innerHeight);
+    for (const p of ps) { p.vy += .35; p.vx *= .99; p.x += p.vx; p.y += p.vy; p.a += p.va; ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(p.a); ctx.fillStyle = p.c; ctx.fillRect(-p.s / 2, -p.s / 4, p.s, p.s / 2); ctx.restore(); }
+    if (t - t0 < 3200) requestAnimationFrame(step); else c.remove();
+  };
+  requestAnimationFrame(step);
+}
+async function getStreak() {
+  const dates = new Set((await DB.all("entries")).map(e => e.date));
+  let k = dkey(), n = 0; if (!dates.has(k)) k = addDays(k, -1);
+  while (dates.has(k)) { n++; k = addDays(k, -1); }
+  return n;
+}
+const MILESTONES = [3, 7, 14, 30, 50, 100, 200, 365, 500, 1000];
 
 /* ---------- AI ---------- */
 async function llm(system, user, maxTokens = 800) {
@@ -424,7 +653,8 @@ async function addPhotos(files, date) {
 async function openPhoto(id) {
   const p = await DB.get("photos", id); if (!p) return;
   const v = document.createElement("div"); v.className = "viewer";
-  v.innerHTML = `<div class="bar"><button data-act="close-viewer">Close</button><span class="small">${esc(fmtShort(p.date))}${p.place ? " · " + esc(p.place) : ""}</span><button data-act="del-photo" data-id="${esc(id)}">Delete</button></div><img alt="" src="${blobUrl(id + ":f", p.blob)}">`;
+  v.innerHTML = `<div class="bar"><button data-act="close-viewer">Close</button><span class="small">${esc(fmtShort(p.date))}${p.place ? " · " + esc(p.place) : ""}</span><button data-act="del-photo" data-id="${esc(id)}">Delete</button></div><img alt="" src="${blobUrl(id + ":f", p.blob)}">
+    <div class="bar bottom"><button data-act="fav-photo" data-id="${esc(id)}">${p.fav ? "♥ Favourite" : "♡ Favourite"}</button><button data-act="cover-photo" data-id="${esc(id)}">Use as cover</button></div>`;
   document.body.appendChild(v);
 }
 async function deletePhoto(id) {
@@ -444,7 +674,7 @@ let rec = null, recBase = "", recStarts = [];
 function setMicUI(on) {
   state.listening = on;
   const b = $("#micBtn"), l = $("#micLabel");
-  if (b) { b.classList.toggle("on", on); b.textContent = on ? "■" : "🎙"; }
+  if (b) { b.classList.toggle("on", on); b.classList.remove("loud"); b.innerHTML = on ? `<span class="bars"><i></i><i></i><i></i><i></i><i></i></span>` : "🎙"; }
   if (l) l.textContent = on ? "Listening… tap to stop" : "Tap to talk";
 }
 function hint(msg) { const h = $("#micHint"); if (h) h.textContent = msg; }
@@ -464,6 +694,7 @@ function startRec() {
     for (const r of e.results) { if (r.isFinal) fin += r[0].transcript; else int += r[0].transcript; }
     const ta = $("#draft"); if (!ta) return;
     ta.value = recBase + fin + int; state.draft = ta.value; ta.scrollTop = ta.scrollHeight;
+    const b = $("#micBtn"); if (b) { b.classList.add("loud"); clearTimeout(state.loudT); state.loudT = setTimeout(() => b.classList.remove("loud"), 700); }
   };
   rec.onerror = e => {
     if (e.error === "not-allowed" || e.error === "service-not-allowed") {
@@ -492,6 +723,8 @@ const state = { tab: "today", dayView: null, composerDate: dkey(), draft: "", pe
 function setNav() { document.querySelectorAll("nav button").forEach(b => b.classList.toggle("on", !state.dayView && b.dataset.tab === state.tab)); }
 function render() {
   stopMic(); setNav(); window.scrollTo(0, 0);
+  document.body.classList.toggle("has-hero", !state.dayView && state.tab === "today");
+  const v = $("#view"); v.classList.remove("enter"); void v.offsetWidth; v.classList.add("enter");
   if (state.dayView) return renderDayPage(state.dayView);
   if (state.tab === "today") return renderDayPage(dkey());
   ({ journal: renderJournal, map: renderMap, recaps: renderRecaps, settings: renderSettings })[state.tab]();
@@ -515,14 +748,17 @@ async function renderDayPage(date) {
   if (state.composerDate !== date) { state.draft = ""; state.pendingQ = null; }
   state.composerDate = date;
   const head = isToday
-    ? `<div class="page-head"><div class="eyebrow">Today</div><h1>${esc(fmtNoYear(date))}</h1></div>`
+    ? `<div class="hero noimg" id="hero"><div class="img" id="heroImg"></div><div class="shade"></div>
+        <div class="ov"><div class="eyebrow">Today</div><h1>${esc(fmtNoYear(date))}</h1><div id="wx"></div><div id="streak"></div></div>
+        <label class="coverbtn" aria-label="Change cover photo"><span id="coverLbl">＋ Cover photo</span><input type="file" accept="image/*" hidden data-cover-input></label></div>`
     : `<div class="page-head"><button class="link back" data-act="back">‹ Back</button><div class="eyebrow">${esc(parseKey(date).getFullYear())}</div><h1>${esc(fmtNoYear(date))}</h1></div>`;
   const photos = section("photos", "Photos");
   const entries = section("entries", isToday ? "Today's notes" : "Notes");
   $("#view").innerHTML = (isToday
-    ? [head, `<div id="wx"></div>`, `<div id="bk"></div>`, `<div id="otd"></div>`, composerHTML(date, true), `<div id="qs"></div>`, photos, entries, `<div id="sum"></div>`]
+    ? [head, composerHTML(date, true), `<div id="qs"></div>`, `<div id="otd"></div>`, photos, entries, `<div id="sum"></div>`, `<div id="bk"></div>`]
     : [head, `<div id="wx"></div>`, `<div id="sum"></div>`, photos, entries, composerHTML(date, false)]).join("");
   setQChip();
+  if (isToday) { applySky(); fillCover(); fillStreak(); }
   await fillDay(date);
   if (isToday) getConditions().then(() => { if (state.composerDate === date) fillWeather(date); });
 }
@@ -536,6 +772,15 @@ async function fillWeather(date) {
   const day = await getDay(date); const el = live("wx", date); if (!el) return;
   const isToday = date === dkey(); const w = day.weather; const c = isToday ? state.cond : null;
   const place = (c && c.place) || (day.places || []).join(" · ");
+  if (isToday) {
+    if (w && todayCode !== w.code) { todayCode = w.code; applySky(); }
+    if (c && c.temp != null) el.innerHTML = `<div class="hwx">${wxIcon(c.code, c.isDay)} <b>${fmtT(c.temp)}</b> ${esc(wxDesc(c.code))}${w ? ` · H ${fmtT(w.hi)} L ${fmtT(w.lo)}` : ""}</div>${place ? `<div class="hwx">📍 ${esc(place)}</div>` : ""}`;
+    else if (w) el.innerHTML = `<div class="hwx">${wxIcon(w.code)} ${esc(wxDesc(w.code))} · H ${fmtT(w.hi)} L ${fmtT(w.lo)}</div>${place ? `<div class="hwx">📍 ${esc(place)}</div>` : ""}`;
+    else el.innerHTML = state.condFailed
+      ? `<div class="hwx" data-act="wx-retry" style="cursor:pointer;text-decoration:underline">📍 Tap to add today's weather</div>`
+      : `<div class="hwx"><span class="spin"></span>Getting today's weather…</div>`;
+    return;
+  }
   if (c && c.temp != null) {
     el.innerHTML = `<div class="card wx"><div class="big">${wxIcon(c.code, c.isDay)}</div><div style="flex:1"><div class="t">${fmtT(c.temp)} <span class="d">${esc(wxDesc(c.code))}</span></div><div class="d">${w ? `H ${fmtT(w.hi)} · L ${fmtT(w.lo)} · ` : ""}feels like ${fmtT(c.feels)}</div>${place ? `<div class="d">📍 ${esc(place)}</div>` : ""}</div></div>`;
   } else if (w) {
@@ -568,8 +813,9 @@ async function fillSummary(date) {
   if (state.summarizing === date) { el.innerHTML = `<div class="card"><h3>Summary</h3><div class="muted"><span class="spin"></span>Writing your summary…</div></div>`; return; }
   if (day.summary) {
     const stale = (day.editedAt || 0) > (day.summaryAt || 0);
-    el.innerHTML = `<div class="card"><div class="spread" style="margin-bottom:8px"><h3 style="margin:0">${isToday ? "Today, in short" : "The day, in short"}</h3><button class="link small" data-act="summarize" data-date="${esc(date)}">Rewrite</button></div>
-      <div class="summary">${paras(day.summary)}</div>${stale ? `<div class="hint">You've added notes since this was written. It'll refresh ${isToday && new Date().getHours() < summaryHour() ? "tonight" : "shortly"}, or tap Rewrite.</div>` : ""}</div>`;
+    const fresh = state.fresh === date; if (fresh) state.fresh = null;
+    el.innerHTML = `<div class="card paper"><div class="spread" style="margin-bottom:14px"><h3 style="margin:0">${isToday ? "Today, in short" : "The day, in short"}</h3><button class="link small" data-act="summarize" data-date="${esc(date)}">Rewrite</button></div>
+      <div class="summary${fresh ? " fadein" : ""}">${paras(day.summary)}</div>${stale ? `<div class="hint">You've added notes since this was written. It'll refresh ${isToday && new Date().getHours() < summaryHour() ? "tonight" : "shortly"}, or tap Rewrite.</div>` : ""}</div>`;
     return;
   }
   if (!n) { el.innerHTML = ""; return; }
@@ -605,9 +851,11 @@ async function fillOTD(date) {
   const rows = await Promise.all(dates.map(async d => {
     const day = await getDay(d); const first = all.filter(e => e.date === d).sort((a, b) => a.ts - b.ts)[0];
     const ago = yr - +d.slice(0, 4);
-    return `<div class="otd" data-act="open-day" data-date="${esc(d)}"><div class="tiny muted">${ago} year${ago > 1 ? "s" : ""} ago · ${esc(fmtShort(d))}</div><div class="small" style="display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden">${esc(day.summary || first?.text || "")}</div></div>`;
+    const p = day.cover ? await DB.get("photos", day.cover) : null;
+    const pic = p ? `<div class="pi" style="background-image:url('${blobUrl(p.id + ":t", p.thumb)}')"></div>` : `<div class="pi">${wxIcon(day.weather?.code)}</div>`;
+    return `<button class="pol" data-act="open-day" data-date="${esc(d)}">${pic}<div class="ago">${ago} year${ago > 1 ? "s" : ""} ago · ${esc(fmtShort(d))}</div><div class="cap">${esc(day.summary || first?.text || "")}</div></button>`;
   }));
-  el.innerHTML = `<div class="card"><h3>On this day</h3>${rows.join("")}</div>`;
+  el.innerHTML = `<div class="card" style="padding-bottom:4px;overflow:hidden"><h3 style="margin:0">On this day</h3><div class="pol-row">${rows.join("")}</div></div>`;
 }
 
 async function fillBackup() {
@@ -619,11 +867,40 @@ async function fillBackup() {
   el.innerHTML = due ? `<div class="banner spread"><span>Your journal only lives on this phone. Save a backup now and then.</span><button class="btn" data-act="export">Back up</button></div>` : "";
 }
 
+async function fillStreak() {
+  const n = await getStreak(); const el = $("#streak"); if (!el) return;
+  el.innerHTML = n >= 2 ? `<span class="chip">🔥 ${n}-day streak</span>` : "";
+}
+
 /* journal */
 async function renderJournal() {
+  const cal = state.jview === "cal";
   $("#view").innerHTML = `<div class="page-head"><div class="eyebrow">Everything</div><h1>Journal</h1></div>
-    <input class="search" id="jsearch" type="search" placeholder="Search your journal" value="${esc(state.jq)}"><div id="jlist"></div>`;
-  await fillJournal();
+    <div class="seg"><button data-act="jview" data-v="list" class="${cal ? "" : "on"}">List</button><button data-act="jview" data-v="cal" class="${cal ? "on" : ""}">Calendar</button></div>
+    ${cal ? "" : `<input class="search" id="jsearch" type="search" placeholder="Search your journal" value="${esc(state.jq)}">`}<div id="jlist"></div>`;
+  await (cal ? fillCalendar() : fillJournal());
+}
+async function fillCalendar() {
+  const el = $("#jlist"); if (!el) return;
+  const ym = state.calMonth || dkey().slice(0, 7);
+  const first = parseKey(ym + "-01");
+  const nDays = new Date(first.getFullYear(), first.getMonth() + 1, 0).getDate();
+  const lead = (first.getDay() + 6) % 7, today = dkey();
+  const [entries, recs] = await Promise.all([DB.all("entries"), DB.all("days")]);
+  const has = new Set(entries.filter(e => e.date.startsWith(ym)).map(e => e.date));
+  const dm = new Map(recs.filter(d => d.date.startsWith(ym)).map(d => [d.date, d]));
+  let cells = ["M", "T", "W", "T", "F", "S", "S"].map(h => `<div class="h">${h}</div>`).join("");
+  for (let i = 0; i < lead; i++) cells += `<div class="c blank"></div>`;
+  for (let d = 1; d <= nDays; d++) {
+    const k = `${ym}-${pad(d)}`, rec = dm.get(k);
+    const p = rec?.cover ? await DB.get("photos", rec.cover) : null;
+    const any = has.has(k) || !!p;
+    const cls = ["c", p ? "ph" : "", k === today ? "today" : "", any ? "" : "none"].join(" ");
+    const style = p ? ` style="background-image:url('${blobUrl(p.id + ":t", p.thumb)}')"` : "";
+    cells += `<button class="${cls}"${style} ${any ? `data-act="open-day" data-date="${k}"` : "disabled"}><span class="n">${d}</span>${!p && rec?.weather ? `<span class="e">${wxIcon(rec.weather.code)}</span>` : ""}${!p && has.has(k) ? `<span class="dot"></span>` : ""}</button>`;
+  }
+  const next = addDays(dkey(new Date(first.getFullYear(), first.getMonth() + 1, 1)), 0).slice(0, 7);
+  el.innerHTML = `<div class="card"><div class="calhead"><button data-act="cal-move" data-m="-1" aria-label="Previous month">‹</button><h3 style="margin:0">${esc(fmtMonth(ym))}</h3><button data-act="cal-move" data-m="1" aria-label="Next month" ${next > today.slice(0, 7) ? "disabled style='opacity:.35'" : ""}>›</button></div><div class="cal">${cells}</div></div>`;
 }
 async function fillJournal() {
   const el = $("#jlist"); if (!el) return;
@@ -716,7 +993,17 @@ async function renderSettings() {
     <label class="f" for="sHour">Write today's summary after</label><select class="in" id="sHour">${hours}</select>
     <div class="row" style="margin-top:14px"><button class="btn primary" data-act="save-settings">Save</button><button class="btn" data-act="test-key">Test key</button></div>
   </div>
-  <div class="card"><h3>Units</h3><div class="row"><label><input type="radio" name="units" value="C" ${S.get("units", "C") === "C" ? "checked" : ""}> °C</label><label style="margin-left:14px"><input type="radio" name="units" value="F" ${S.get("units", "C") === "F" ? "checked" : ""}> °F</label></div></div>
+  <div class="card"><h3>Look &amp; feel</h3>
+    <label class="f" for="sTheme">Theme</label>
+    <select class="in" id="sTheme">${[["auto", "Match my phone"], ["light", "Light"], ["dark", "Dark (true black)"]].map(([v, l]) => `<option value="${v}" ${S.get("theme", "auto") === v ? "selected" : ""}>${l}</option>`).join("")}</select>
+    <label class="f" for="sCover">Cover photo on Today</label>
+    <select class="in" id="sCover">${[["pinned", "My pinned photo"], ["rotate", "Rotate through my ♥ favourites"], ["today", "Today's first photo"]].map(([v, l]) => `<option value="${v}" ${S.get("coverMode", "pinned") === v ? "selected" : ""}>${l}</option>`).join("")}</select>
+    <label class="btn block" style="margin-top:10px;text-align:center">Choose pinned cover photo<input type="file" accept="image/*" hidden data-cover-input></label>
+    <label class="row" style="margin-top:14px;font-weight:600"><input type="checkbox" id="sTilt" ${S.get("tilt", false) ? "checked" : ""}> Move the cover when I tilt my phone</label>
+    <div class="hint">Tap ♡ on any photo to add it to your favourites. Rotate mode shows a different one each day.</div>
+    <label class="f">Temperature</label>
+    <div class="row"><label><input type="radio" name="units" value="C" ${S.get("units", "C") === "C" ? "checked" : ""}> °C</label><label style="margin-left:14px"><input type="radio" name="units" value="F" ${S.get("units", "C") === "F" ? "checked" : ""}> °F</label></div>
+  </div>
   <div class="card"><h3>Your data</h3>
     <div class="muted small">Everything you record stays on this phone. Nothing is uploaded anywhere except the notes sent to Claude to write summaries. ${esc(storage)}</div>
     ${state.persisted ? "" : `<button class="btn block" style="margin-top:10px" data-act="persist">Protect my journal from cleanup</button>`}
@@ -725,6 +1012,15 @@ async function renderSettings() {
   </div>
   <div class="tiny muted" style="text-align:center">My Life · weather by Open-Meteo · places by BigDataCloud · map © OpenStreetMap</div>`;
   document.querySelectorAll('input[name="units"]').forEach(r => r.onchange = () => { S.set("units", r.value); toast("Units saved"); });
+  $("#sTheme").onchange = e => { S.set("theme", e.target.value); applyTheme(); applySky(); };
+  $("#sCover").onchange = e => { S.set("coverMode", e.target.value); toast("Cover setting saved"); };
+  $("#sTilt").onchange = async e => {
+    if (e.target.checked) {
+      const ok = await enableTilt(true);
+      if (!ok) { e.target.checked = false; toast("Your phone didn't allow motion access", 3500); return; }
+      S.set("tilt", true); toast("Tilt the phone on the Today screen");
+    } else { S.set("tilt", false); disableTilt(); }
+  };
 }
 
 /* ---------- entries ---------- */
@@ -736,7 +1032,16 @@ async function saveEntry() {
   const e = { id: uid(), date, ts: isToday ? Date.now() : parseKey(date).getTime() + 20 * 3600e3 + (Date.now() % 3600e3), text, kind: state.pendingQ ? "answer" : "entry", question: state.pendingQ || null };
   const applyCond = c => { if (c) Object.assign(e, { lat: c.lat, lon: c.lon, place: c.place || "", weather: c.temp != null ? { temp: c.temp, code: c.code, isDay: c.isDay } : null }); };
   if (isToday) applyCond(state.cond);
+  const firstToday = isToday && !(await DB.byDate("entries", date)).length;
+  const firstEver = !(await DB.tx("entries", "readonly", st => st.count()));
   await DB.put("entries", e);
+  try { navigator.vibrate?.(14); } catch {}
+  if (firstEver) { confetti(); setTimeout(() => toast("Your first entry 🎉 Welcome to My Life", 3500), 200); }
+  else if (firstToday) {
+    const n = await getStreak();
+    if (MILESTONES.includes(n)) { confetti(); setTimeout(() => toast(`🔥 ${n} days in a row!`, 3500), 200); }
+  }
+  if (isToday) fillStreak();
   const day = await getDay(date); day.editedAt = Date.now();
   if (state.pendingQ && day.questions) { const q = day.questions.find(x => x.q === state.pendingQ && !x.answered); if (q) q.answered = true; }
   await DB.put("days", day);
@@ -779,7 +1084,9 @@ async function exportData() {
   const [entries, days, recaps, photos] = await Promise.all([DB.all("entries"), DB.all("days"), DB.all("recaps"), DB.all("photos")]);
   const ph = [];
   for (const p of photos) ph.push({ ...p, blob: await toDataURL(p.blob), thumb: await toDataURL(p.thumb) });
-  const json = JSON.stringify({ app: "my-life", version: 1, exportedAt: new Date().toISOString(), entries, days, recaps, photos: ph });
+  const cov = await DB.get("meta", "cover");
+  const cover = cov?.blob ? await toDataURL(cov.blob) : null;
+  const json = JSON.stringify({ app: "my-life", version: 2, exportedAt: new Date().toISOString(), settings: { coverMode: S.get("coverMode", "pinned"), theme: S.get("theme", "auto") }, cover, entries, days, recaps, photos: ph });
   const name = `my-life-backup-${dkey()}.json`;
   const file = new File([json], name, { type: "application/json" });
   try {
@@ -798,6 +1105,8 @@ async function importData(file) {
     for (const d of data.days) await DB.put("days", d);
     for (const r of data.recaps || []) await DB.put("recaps", r);
     for (const p of data.photos) await DB.put("photos", { ...p, blob: await (await fetch(p.blob)).blob(), thumb: await (await fetch(p.thumb)).blob() });
+    if (data.cover) await DB.put("meta", { key: "cover", blob: await (await fetch(data.cover)).blob(), at: Date.now() });
+    if (data.settings) { for (const [k, v] of Object.entries(data.settings)) S.set(k, v); applyTheme(); }
     toast("Restored"); render();
   } catch (e) { toast("Restore failed: " + e.message, 4000); }
 }
@@ -838,7 +1147,7 @@ document.addEventListener("click", async ev => {
     case "del-photo": deletePhoto(t.dataset.id); break;
     case "summarize": {
       const date = t.dataset.date; state.summarizing = date; fillSummary(date);
-      try { await summarizeDay(date); } catch (e) { toast(e.message, 4000); }
+      try { await summarizeDay(date); state.fresh = date; } catch (e) { toast(e.message, 4000); }
       state.summarizing = null; fillSummary(date); break;
     }
     case "gen-recap": {
@@ -847,6 +1156,21 @@ document.addEventListener("click", async ev => {
       break;
     }
     case "more-days": state.jlimit += 60; fillJournal(); break;
+    case "jview": state.jview = t.dataset.v; renderJournal(); break;
+    case "cal-move": {
+      const [y, m] = (state.calMonth || dkey().slice(0, 7)).split("-").map(Number);
+      state.calMonth = dkey(new Date(y, m - 1 + Number(t.dataset.m), 1)).slice(0, 7); fillCalendar(); break;
+    }
+    case "fav-photo": {
+      const p = await DB.get("photos", t.dataset.id); if (!p) break;
+      p.fav = !p.fav; await DB.put("photos", p);
+      t.textContent = p.fav ? "♥ Favourite" : "♡ Favourite";
+      toast(p.fav ? "Added to favourites" : "Removed from favourites"); break;
+    }
+    case "cover-photo": {
+      const p = await DB.get("photos", t.dataset.id); if (!p) break;
+      await setCover(p.blob); $(".viewer")?.remove(); toast("Cover photo updated"); break;
+    }
     case "save-settings":
       S.set("apiKey", $("#sKey").value.trim()); S.set("model", $("#sModel").value.trim() || DEFAULT_MODEL); S.set("summaryHour", +$("#sHour").value);
       toast("Saved"); autoRun(); break;
@@ -867,6 +1191,7 @@ document.addEventListener("change", ev => {
   const el = ev.target;
   if (el.matches("[data-photo-input]") && el.files.length) { addPhotos([...el.files], el.dataset.date); el.value = ""; }
   if (el.matches("[data-import]") && el.files[0]) { importData(el.files[0]); el.value = ""; }
+  if (el.matches("[data-cover-input]") && el.files[0]) { coverFromFile(el.files[0]); el.value = ""; }
 });
 let jt;
 document.addEventListener("input", ev => {
@@ -882,6 +1207,14 @@ document.addEventListener("visibilitychange", () => {
 
 /* ---------- start ---------- */
 (async () => {
+  applyTheme(); applySky();
+  matchMedia("(prefers-color-scheme: dark)").addEventListener?.("change", applySky);
+  setInterval(applySky, 5 * 60e3);
+  if (S.get("tilt", false)) {
+    enableTilt(false).then(ok => {
+      if (!ok) document.addEventListener("touchend", () => enableTilt(true), { once: true });
+    });
+  }
   try { await DB.open(); } catch (e) { $("#view").innerHTML = `<div class="empty">This browser can't store your journal (${esc(e.message)}). Try opening it in Safari or Chrome, not a private window.</div>`; return; }
   render();
   setTimeout(autoRun, 3000);
