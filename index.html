@@ -87,6 +87,8 @@ h1{font-size:28px} h2{font-size:20px} h3{font-size:17px}
 .mic.on{animation:pulse 1.4s infinite}
 @keyframes pulse{0%{box-shadow:0 0 0 0 rgba(196,85,58,.5)}70%{box-shadow:0 0 0 22px rgba(196,85,58,0)}100%{box-shadow:0 0 0 0 rgba(196,85,58,0)}}
 .miclabel{font-size:14px;color:var(--soft);margin-bottom:10px}
+.stopbtn{display:block;width:100%;border:0;border-radius:14px;padding:15px;margin:0 0 12px;background:#d93025;color:#fff;font-size:18px;font-weight:700;box-shadow:0 4px 14px rgba(217,48,37,.35)}
+.stopbtn[hidden]{display:none}
 textarea{width:100%;min-height:110px;border:1px solid var(--line);border-radius:14px;background:var(--bg);padding:12px 14px;resize:vertical;font-size:17px;line-height:1.5;text-align:left}
 textarea:focus,input:focus,select:focus{outline:2px solid var(--accent-2);outline-offset:1px}
 .qchip{display:flex;gap:8px;align-items:flex-start;text-align:left;background:var(--chip);border-radius:12px;padding:10px 12px;margin-bottom:10px;font-size:15px}
@@ -798,7 +800,8 @@ function setMicUI(on) {
   state.listening = on;
   const b = $("#micBtn"), l = $("#micLabel");
   if (b) { b.classList.toggle("on", on); b.classList.remove("loud"); b.innerHTML = on ? `<span class="bars"><i></i><i></i><i></i><i></i><i></i></span>` : "🎙"; }
-  if (l) l.textContent = on ? "Listening… tap to stop" : "Tap to talk";
+  if (l) l.textContent = on ? "Listening…" : "Tap to talk";
+  const sb = $("#stopBtn"); if (sb) sb.hidden = !on;
 }
 function hint(msg) { const h = $("#micHint"); if (h) h.textContent = msg; }
 async function toggleMic() {
@@ -848,6 +851,16 @@ function stopMic() {
   if (was) setMicUI(false);
 }
 
+/* keep the screen on while My Life is open */
+let wakeLock = null;
+async function keepAwake() {
+  try {
+    if (!("wakeLock" in navigator) || document.visibilityState !== "visible" || wakeLock) return;
+    wakeLock = await navigator.wakeLock.request("screen");
+    wakeLock.addEventListener("release", () => { wakeLock = null; });
+  } catch { wakeLock = null; }
+}
+
 /* ---------- state ---------- */
 const state = { tab: "today", dayView: null, composerDate: dkey(), draft: "", pendingQ: null, listening: false, cond: null, condAt: 0, condP: null, condFailed: false, qLoading: false, jq: "", jlimit: 60, todayKey: dkey(), askHist: [], askLog: [], pendingAudio: [], recorder: null, recStopping: null, tripView: null };
 
@@ -868,6 +881,7 @@ function composerHTML(date, isToday) {
     ${isToday ? "" : `<h3 style="text-align:left">Add something you remember</h3>`}
     <button class="mic" id="micBtn" data-act="mic" aria-label="Talk">🎙</button>
     <div class="miclabel" id="micLabel">Tap to talk</div>
+    <button class="stopbtn" id="stopBtn" data-act="mic-stop" hidden>■ Stop recording</button>
     <div id="qchip"></div>
     <textarea id="draft" placeholder="${isToday ? "Tell me about your day…" : "What happened that day?"}">${esc(state.composerDate === date ? state.draft : "")}</textarea>
     <div id="audioChip"></div>
@@ -2053,6 +2067,7 @@ function openDay(date) {
   state.dayView = date; history.pushState({ day: date }, ""); render();
 }
 document.addEventListener("click", async ev => {
+  keepAwake();
   const t = ev.target.closest("[data-act]"); if (!t) {
     if (ev.target.classList?.contains("overlay")) { stopSheetRecorders(); ev.target.remove(); }
     return;
@@ -2064,6 +2079,7 @@ document.addEventListener("click", async ev => {
     case "back": history.length > 1 && history.state?.day ? history.back() : (state.dayView = null, render()); break;
     case "open-day": openDay(t.dataset.date); break;
     case "mic": toggleMic(); break;
+    case "mic-stop": stopMic(); hint(""); break;
     case "save-entry": t.disabled = true; try { await saveEntry(); } finally { t.disabled = false; } break;
     case "answer-q": {
       const day = await getDay(state.composerDate); const q = day.questions?.[+t.dataset.i]; if (!q) break;
@@ -2195,6 +2211,7 @@ document.addEventListener("input", ev => {
 });
 window.addEventListener("popstate", () => { if (state.dayView) { state.dayView = null; render(); } else if (state.tripView) { state.tripView = null; render(); } });
 document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "visible") keepAwake();
   if (document.visibilityState !== "visible") { stopMic(); if (ON_B44 && vault.keys) syncNow(); return; }
   if (ON_B44 && vault.keys) syncNow();
   if (state.todayKey !== dkey()) { state.todayKey = dkey(); state.cond = null; if (!state.dayView && state.tab === "today") render(); }
@@ -2203,7 +2220,7 @@ document.addEventListener("visibilitychange", () => {
 
 /* ---------- start ---------- */
 (async () => {
-  applyTheme(); applySky();
+  applyTheme(); applySky(); keepAwake();
   matchMedia("(prefers-color-scheme: dark)").addEventListener?.("change", applySky);
   setInterval(applySky, 5 * 60e3);
   if (S.get("tilt", false)) {
