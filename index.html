@@ -156,6 +156,16 @@ body.gated nav,body.gated .topbar{display:none}
 #gate .btn.primary{background:#fff;color:#2b2420;border-color:#fff;padding:14px}
 #gate .btn{padding:14px}
 .gate-note{text-align:center;font-size:13px;opacity:.8;margin-top:16px}
+.gate-k{font-size:13px;letter-spacing:.1em;text-transform:uppercase;font-weight:700;opacity:.85}
+#gate h2{color:#fff;font-size:32px;margin:8px 0 10px}
+.gate-p{font-size:16px;line-height:1.5;opacity:.92;margin:0 0 18px}
+.gin{width:100%;border:1px solid rgba(255,255,255,.35);background:rgba(255,255,255,.12);color:#fff;border-radius:14px;padding:14px;font-size:17px;margin-bottom:10px}
+.gin::placeholder{color:rgba(255,255,255,.6)}
+.gate-err{min-height:20px;font-size:14px;color:#ffd7c8;margin:0 0 8px}
+.gate-link{display:block;width:100%;background:none;border:0;color:#fff;opacity:.8;margin-top:14px;font-size:14px;text-decoration:underline}
+.rcode{font-family:ui-monospace,Menlo,monospace;font-size:clamp(14px,4.4vw,21px);letter-spacing:.02em;white-space:nowrap;overflow-x:auto;text-align:center;background:rgba(0,0,0,.25);border-radius:14px;padding:16px 10px;margin:4px 0 12px;user-select:all;-webkit-user-select:all}
+.rcode.dark{background:var(--chip);color:var(--ink)}
+.gate-check{display:flex;gap:10px;align-items:flex-start;font-size:15px;margin:16px 0 14px}
 /* features */
 .extras{display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin-top:12px}
 .extras button{border:1px solid var(--line);background:var(--bg);border-radius:999px;padding:7px 12px;font-size:13px;font-weight:600;color:var(--ink)}
@@ -354,7 +364,7 @@ const DB = {
   db: null,
   open() {
     return new Promise((res, rej) => {
-      const r = indexedDB.open("mylife", 2);
+      const r = indexedDB.open("mylife", 3);
       r.onupgradeneeded = ev => {
         const d = r.result;
         if (ev.oldVersion < 1) {
@@ -364,6 +374,7 @@ const DB = {
           d.createObjectStore("recaps", { keyPath: "id" });
         }
         if (ev.oldVersion < 2) d.createObjectStore("meta", { keyPath: "key" });
+        if (ev.oldVersion < 3) d.createObjectStore("outbox", { keyPath: "k" });
       };
       r.onsuccess = () => { this.db = r.result; res(); };
       r.onerror = () => rej(r.error);
@@ -379,8 +390,9 @@ const DB = {
   get(s, k) { return this.tx(s, "readonly", st => st.get(k)); },
   all(s) { return this.tx(s, "readonly", st => st.getAll()); },
   byDate(s, d) { return this.tx(s, "readonly", st => st.index("date").getAll(d)); },
-  put(s, v) { return this.tx(s, "readwrite", st => st.put(v)); },
-  del(s, k) { return this.tx(s, "readwrite", st => st.delete(k)); }
+  put(s, v, opt) { return this.tx(s, "readwrite", st => st.put(v)).then(r => { if (!opt?.silent) queueSync(s, v[KEYF[s]]); return r; }); },
+  del(s, k, opt) { return this.tx(s, "readwrite", st => st.delete(k)).then(r => { if (!opt?.silent) queueSync(s, k); return r; }); },
+  clear(s) { return this.tx(s, "readwrite", st => st.clear()); }
 };
 async function getDay(k) { return (await DB.get("days", k)) || { date: k }; }
 async function touchDay(k) { const d = await getDay(k); d.editedAt = Date.now(); await DB.put("days", d); }
@@ -985,6 +997,7 @@ async function fillOTD(date) {
 async function fillBackup() {
   const el = $("#bk"); if (!el) return;
   const last = S.get("lastBackup", 0);
+  if (ON_B44) { el.innerHTML = ""; return; }
   const all = await DB.all("entries"); if (!all.length) { el.innerHTML = ""; return; }
   const oldest = Math.min(...all.map(e => e.ts));
   const due = last ? Date.now() - last > 30 * 864e5 : Date.now() - oldest > 7 * 864e5;
@@ -1124,6 +1137,11 @@ async function renderSettings() {
     <div class="muted small" style="margin-top:4px">Summaries, questions, recaps and Ask run on the app's own AI. No key needed.</div>
     <label class="f" for="sHour">Write today's summary after</label><select class="in" id="sHour">${hours}</select>
     <div class="row" style="margin-top:12px"><button class="btn" data-act="save-hour">Save</button><span style="flex:1"></span><button class="btn" data-act="b44-out">Sign out</button></div>
+  </div>
+  <div class="card"><h3>🔒 Journal lock</h3>
+    <div class="muted small">Everything is locked on this phone before it's backed up, so only you can read it.</div>
+    <div class="small" id="syncLine" style="margin-top:8px"></div>
+    <div class="row" style="margin-top:12px;flex-wrap:wrap"><button class="btn" data-act="sync-now">Sync now</button><button class="btn" data-act="pass-change">Change passcode</button><button class="btn" data-act="rec-new">New recovery code</button></div>
   </div>` : ""}
   <div class="card" ${ON_B44 ? 'style="display:none"' : ""}><h3>AI summaries</h3>
     <div class="muted small">Summaries, follow-up questions and recaps use Claude through your own Anthropic API key. The key is saved only on this phone. Get one at console.anthropic.com.</div>
@@ -1148,13 +1166,14 @@ async function renderSettings() {
     <div class="row"><label><input type="radio" name="units" value="C" ${S.get("units", "C") === "C" ? "checked" : ""}> °C</label><label style="margin-left:14px"><input type="radio" name="units" value="F" ${S.get("units", "C") === "F" ? "checked" : ""}> °F</label></div>
   </div>
   <div class="card"><h3>Your data</h3>
-    <div class="muted small">Everything you record stays on this phone. Nothing is uploaded anywhere except the notes sent to Claude to write summaries. ${esc(storage)}</div>
+    <div class="muted small">${ON_B44 ? "Your journal is backed up, locked, to your account. You can also save a copy as a file." : "Everything you record stays on this phone. Nothing is uploaded anywhere except the notes sent to Claude to write summaries."} ${esc(storage)}</div>
     ${state.persisted ? "" : `<button class="btn block" style="margin-top:10px" data-act="persist">Protect my journal from cleanup</button>`}
     <div class="row" style="margin-top:10px"><button class="btn primary" style="flex:1" data-act="export">Save a backup</button><label class="btn" style="flex:1;text-align:center">Restore<input type="file" accept="application/json,.json" hidden data-import></label></div>
     <div class="hint">${last ? "Last backup: " + esc(new Date(last).toLocaleDateString()) : "No backups yet."} Backups include your photos.</div>
   </div>
   <div class="tiny muted" style="text-align:center">My Life · weather by Open-Meteo · places by BigDataCloud · map © OpenStreetMap</div>`;
   document.querySelectorAll('input[name="units"]').forEach(r => r.onchange = () => { S.set("units", r.value); toast("Units saved"); });
+  syncBadge();
   $("#sAudio").onchange = e => { S.set("keepAudio", e.target.checked); toast(e.target.checked ? "Voice will be saved" : "Voice won't be saved"); };
   $("#sTheme").onchange = e => { S.set("theme", e.target.value); applyTheme(); applySky(); };
   $("#sCover").onchange = e => { S.set("coverMode", e.target.value); toast("Cover setting saved"); };
@@ -1243,7 +1262,7 @@ async function exportData() {
   for (const p of photos) ph.push({ ...p, blob: await toDataURL(p.blob), thumb: await toDataURL(p.thumb) });
   const cov = await DB.get("meta", "cover");
   const cover = cov?.blob ? await toDataURL(cov.blob) : null;
-  const meta = await packBlobs((await DB.all("meta")).filter(m => m.key !== "cover"));
+  const meta = await packBlobs((await DB.all("meta")).filter(m => m.key !== "cover" && !String(m.key).startsWith("_")));
   const json = JSON.stringify({ app: "my-life", version: 3, exportedAt: new Date().toISOString(), settings: { coverMode: S.get("coverMode", "pinned"), theme: S.get("theme", "auto"), keepAudio: S.get("keepAudio", true) }, cover, entries: await packBlobs(entries), days, recaps, meta, photos: ph });
   const name = `my-life-backup-${dkey()}.json`;
   const file = new File([json], name, { type: "application/json" });
@@ -1260,7 +1279,7 @@ async function importData(file) {
     if (data.app !== "my-life") throw new Error("That isn't a My Life backup.");
     if (!confirm(`Restore ${data.entries.length} notes and ${data.photos.length} photos? Anything with the same ID will be replaced; everything else stays.`)) return;
     for (const e of await unpackBlobs(data.entries)) await DB.put("entries", e);
-    for (const m of await unpackBlobs(data.meta || [])) await DB.put("meta", m);
+    for (const m of await unpackBlobs(data.meta || [])) if (!String(m.key).startsWith("_")) await DB.put("meta", m);
     for (const d of data.days) await DB.put("days", d);
     for (const r of data.recaps || []) await DB.put("recaps", r);
     for (const p of data.photos) await DB.put("photos", { ...p, blob: await (await fetch(p.blob)).blob(), thumb: await (await fetch(p.thumb)).blob() });
@@ -1726,6 +1745,306 @@ function stopSheetRecorders() {
   for (const k of ["song", "letter"]) { const s = state[k]; if (s?.rec) { clearInterval(s.timer); s.rec.stop(); } state[k] = null; }
 }
 
+/* =====================================================================
+   LOCKED CLOUD JOURNAL (Base44): encrypted on this phone, synced to the
+   user's own owner-only records. The key never leaves the device.
+   ===================================================================== */
+const KEYF = { entries: "id", photos: "id", days: "date", recaps: "id", meta: "key" };
+const SYNCED = new Set(["entries", "photos", "days", "recaps", "meta"]);
+const te = new TextEncoder(), td = new TextDecoder();
+const rnd = n => crypto.getRandomValues(new Uint8Array(n));
+const b64e = buf => { const b = new Uint8Array(buf); let s = ""; for (let i = 0; i < b.length; i += 0x8000) s += String.fromCharCode.apply(null, b.subarray(i, i + 0x8000)); return btoa(s); };
+const b64d = str => Uint8Array.from(atob(str), c => c.charCodeAt(0));
+const vault = { keys: null, user: null, busy: false, again: false, timer: 0, lastSync: 0, status: "" };
+
+async function pbkdf(secret, salt, iter) {
+  const base = await crypto.subtle.importKey("raw", te.encode(secret), "PBKDF2", false, ["deriveKey"]);
+  return crypto.subtle.deriveKey({ name: "PBKDF2", salt, iterations: iter, hash: "SHA-256" }, base, { name: "AES-GCM", length: 256 }, false, ["encrypt", "decrypt"]);
+}
+async function importKeys(raw) {
+  return {
+    aes: await crypto.subtle.importKey("raw", raw.slice(0, 32), { name: "AES-GCM" }, false, ["encrypt", "decrypt"]),
+    mac: await crypto.subtle.importKey("raw", raw.slice(32, 64), { name: "HMAC", hash: "SHA-256" }, false, ["sign"])
+  };
+}
+const RC_ABC = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+const makeRecovery = () => [...rnd(20)].map(x => RC_ABC[x % 32]).join("").match(/.{4}/g).join("-");
+const normCode = c => String(c || "").toUpperCase().replace(/[^A-Z0-9]/g, "");
+async function wrapRaw(raw, secret, salt, iter) { const k = await pbkdf(secret, salt, iter); const iv = rnd(12); return { iv: b64e(iv), w: b64e(await crypto.subtle.encrypt({ name: "AES-GCM", iv }, k, raw)) }; }
+async function newKeyring(pass) {
+  const raw = rnd(64), salt = rnd(16), rsalt = rnd(16), iter = 310000, code = makeRecovery();
+  const p = await wrapRaw(raw, pass, salt, iter), r = await wrapRaw(raw, normCode(code), rsalt, 100000);
+  return { raw, code, rec: { v: 1, iter, salt: b64e(salt), ivp: p.iv, wp: p.w, rsalt: b64e(rsalt), ivr: r.iv, wr: r.w } };
+}
+async function unwrapRaw(rec, secret, useRecovery) {
+  const k = useRecovery ? await pbkdf(normCode(secret), b64d(rec.rsalt), 100000) : await pbkdf(secret, b64d(rec.salt), rec.iter);
+  return new Uint8Array(await crypto.subtle.decrypt({ name: "AES-GCM", iv: b64d(useRecovery ? rec.ivr : rec.ivp) }, k, b64d(useRecovery ? rec.wr : rec.wp)));
+}
+async function encBytes(bytes) { const iv = rnd(12); return { iv: b64e(iv), ct: new Uint8Array(await crypto.subtle.encrypt({ name: "AES-GCM", iv }, vault.keys.aes, bytes)) }; }
+async function decBytes(iv, ct) { return new Uint8Array(await crypto.subtle.decrypt({ name: "AES-GCM", iv: b64d(iv) }, vault.keys.aes, ct)); }
+async function ridFor(store, key) { const sig = await crypto.subtle.sign("HMAC", vault.keys.mac, te.encode(store + "\u0000" + key)); return [...new Uint8Array(sig).slice(0, 16)].map(x => x.toString(16).padStart(2, "0")).join(""); }
+
+/* Base44 REST, as the signed-in user */
+async function api(path, opts = {}) {
+  const isForm = opts.body instanceof FormData;
+  const r = await fetch(`/api/apps/${B44_APP}${path}`, { ...opts, headers: { "X-App-Id": B44_APP, Authorization: "Bearer " + b44Token(), ...(opts.body && !isForm ? { "content-type": "application/json" } : {}) } });
+  if (r.status === 401) { b44Logout(); location.reload(); throw new Error("Signed out"); }
+  const j = await r.json().catch(() => null);
+  if (!r.ok) throw new Error(j?.message || j?.detail || "Request failed (" + r.status + ")");
+  return j;
+}
+const ent = {
+  list: (name, q, sort, limit = 200, skip = 0) => api(`/entities/${name}?` + new URLSearchParams({ ...(q ? { q: JSON.stringify(q) } : {}), ...(sort ? { sort } : {}), limit: String(limit), skip: String(skip) })),
+  create: (name, d) => api(`/entities/${name}`, { method: "POST", body: JSON.stringify(d) }),
+  update: (name, id, d) => api(`/entities/${name}/${id}`, { method: "PUT", body: JSON.stringify(d) })
+};
+const rawGet = k => DB.get("meta", k);
+const rawPut = (k, v) => DB.put("meta", { key: k, ...v }, { silent: true });
+
+/* outbox: every local change to a synced store is queued here */
+function queueSync(store, key) {
+  if (!ON_B44 || !SYNCED.has(store) || key == null) return;
+  if (store === "meta" && String(key).startsWith("_")) return;
+  DB.tx("outbox", "readwrite", st => st.put({ k: store + "|" + key, store, key, at: Date.now() })).then(() => scheduleSync(2500)).catch(() => {});
+}
+function scheduleSync(ms = 2500) { if (!vault.keys) return; clearTimeout(vault.timer); vault.timer = setTimeout(syncNow, ms); }
+
+/* blobs (photos, voice) are encrypted and stored as private files */
+async function uploadBlob(blob) {
+  const { iv, ct } = await encBytes(new Uint8Array(await blob.arrayBuffer()));
+  const fd = new FormData(); fd.append("file", new Blob([ct], { type: "application/octet-stream" }), "x.bin");
+  const { file_uri } = await api("/integration-endpoints/Core/UploadPrivateFile", { method: "POST", body: fd });
+  return { uri: file_uri, iv, type: blob.type || "", size: blob.size };
+}
+async function downloadBlob(f) {
+  const { signed_url } = await api("/integration-endpoints/Core/CreateFileSignedUrl", { method: "POST", body: JSON.stringify({ file_uri: f.uri }) });
+  const r = await fetch(signed_url); if (!r.ok) throw new Error("download failed");
+  return new Blob([await decBytes(f.iv, new Uint8Array(await r.arrayBuffer()))], { type: f.type || "" });
+}
+async function packFiles(v, path, cache) {
+  if (v instanceof Blob) {
+    const hit = cache[path];
+    if (hit && hit.size === v.size) return { __f: hit };
+    const f = await uploadBlob(v); cache[path] = f; cache.__dirty = true; return { __f: f };
+  }
+  if (Array.isArray(v)) { const out = []; for (let i = 0; i < v.length; i++) out.push(await packFiles(v[i], path + "." + i, cache)); return out; }
+  if (v && typeof v === "object" && !(v instanceof CryptoKey)) { const o = {}; for (const [k, x] of Object.entries(v)) o[k] = await packFiles(x, path + "." + k, cache); return o; }
+  return v;
+}
+async function unpackFiles(v, path, cache) {
+  if (v && typeof v === "object" && v.__f) { cache[path] = v.__f; cache.__dirty = true; return downloadBlob(v.__f); }
+  if (Array.isArray(v)) return Promise.all(v.map((x, i) => unpackFiles(x, path + "." + i, cache)));
+  if (v && typeof v === "object") { const o = {}; for (const [k, x] of Object.entries(v)) o[k] = await unpackFiles(x, path + "." + k, cache); return o; }
+  return v;
+}
+
+async function pushOne(item, maps) {
+  const rid = await ridFor(item.store, item.key);
+  const local = await DB.get(item.store, item.key);
+  let rec;
+  if (!local) rec = { rid, upd: item.at, del: true, iv: "", ct: "" };
+  else {
+    const v = await packFiles(local, item.store + "|" + item.key, maps.files);
+    const { iv, ct } = await encBytes(te.encode(JSON.stringify({ s: item.store, k: item.key, v })));
+    rec = { rid, upd: item.at, del: false, iv, ct: b64e(ct) };
+  }
+  let id = maps.remote[rid];
+  if (!id) { const [row] = await ent.list("Vault", { rid }, null, 1); id = row?.id; }
+  if (id) await ent.update("Vault", id, rec); else id = (await ent.create("Vault", rec)).id;
+  maps.remote[rid] = id; maps.ridkey[rid] = item.store + "|" + item.key;
+  const cur = await DB.tx("outbox", "readonly", st => st.get(item.k));
+  if (cur && cur.at === item.at) await DB.tx("outbox", "readwrite", st => st.delete(item.k));
+}
+async function pullAll(maps) {
+  const since = (await rawGet("_pulled"))?.t || 0; let skip = 0, maxUpd = since, changed = 0;
+  const pending = new Map((await DB.all("outbox")).map(o => [o.k, o.at]));
+  for (;;) {
+    const rows = await ent.list("Vault", since ? { upd: { $gt: since - 300000 } } : null, "upd", 100, skip);
+    for (const row of rows) {
+      maps.remote[row.rid] = row.id; maxUpd = Math.max(maxUpd, row.upd || 0);
+      if (row.del) {
+        const sk = maps.ridkey[row.rid]; if (!sk) continue;
+        if ((pending.get(sk) || 0) > row.upd) continue;
+        const [st, ...rest] = sk.split("|"); const k = rest.join("|");
+        if (await DB.get(st, k)) { await DB.del(st, k, { silent: true }); changed++; }
+        continue;
+      }
+      try {
+        const { s: st, k, v } = JSON.parse(td.decode(await decBytes(row.iv, b64d(row.ct))));
+        maps.ridkey[row.rid] = st + "|" + k;
+        if (!SYNCED.has(st) || (pending.get(st + "|" + k) || 0) > row.upd) continue;
+        const val = await unpackFiles(v, st + "|" + k, maps.files);
+        await DB.put(st, val, { silent: true }); changed++;
+        if (st === "photos") dropUrls(k);
+      } catch (e) { console.warn("skip record", e); }
+    }
+    if (rows.length < 100) break; skip += 100;
+  }
+  await rawPut("_pulled", { t: maxUpd });
+  return changed;
+}
+async function syncNow() {
+  if (!ON_B44 || !vault.keys || !navigator.onLine) return;
+  if (vault.busy) { vault.again = true; return; }
+  vault.busy = true; vault.status = "syncing"; syncBadge();
+  let changed = 0;
+  try {
+    const maps = { remote: (await rawGet("_remote"))?.m || {}, ridkey: (await rawGet("_ridkey"))?.m || {}, files: (await rawGet("_files"))?.m || {} };
+    for (const item of await DB.all("outbox")) await pushOne(item, maps);
+    changed = await pullAll(maps);
+    await rawPut("_remote", { m: maps.remote }); await rawPut("_ridkey", { m: maps.ridkey });
+    delete maps.files.__dirty; await rawPut("_files", { m: maps.files });
+    vault.lastSync = Date.now(); vault.status = "";
+  } catch (e) { console.warn("sync", e); vault.status = "error"; }
+  vault.busy = false; syncBadge();
+  if (changed && !state.listening && !document.querySelector(".overlay,.viewer,.story")) {
+    if (state.dayView || state.tab === "today") fillDay(state.composerDate);
+    else if (["journal", "recaps", "map"].includes(state.tab)) render();
+    if (!state.dayView && state.tab === "today") { fillCover(); fillStreak(); fillLetters(); }
+  }
+  if (vault.again) { vault.again = false; scheduleSync(500); }
+}
+async function syncBadge() {
+  const el = $("#syncLine"); if (!el) return;
+  const n = (await DB.all("outbox")).length;
+  el.textContent = vault.status === "syncing" ? "Syncing…" : vault.status === "error" ? `Couldn't sync just now${n ? ` · ${n} change${n > 1 ? "s" : ""} waiting` : ""}. It'll retry.` : n ? `${n} change${n > 1 ? "s" : ""} waiting to upload` : vault.lastSync ? `✓ Backed up to your account · ${fmtTime(vault.lastSync)}` : "✓ Backed up to your account";
+}
+async function wipeLocal() {
+  for (const st of ["entries", "photos", "days", "recaps", "meta", "outbox"]) await DB.clear(st);
+  urlCache.forEach(u => URL.revokeObjectURL(u)); urlCache.clear();
+}
+async function queueEverything() {
+  const items = [];
+  for (const st of SYNCED) for (const v of await DB.all(st)) { const k = v[KEYF[st]]; if (st === "meta" && String(k).startsWith("_")) continue; items.push({ k: st + "|" + k, store: st, key: k, at: Date.now() }); }
+  for (const it of items) await DB.tx("outbox", "readwrite", s => s.put(it));
+  return items.length;
+}
+async function adoptKeys(raw, me) {
+  const keys = await importKeys(raw); raw.fill(0);
+  vault.keys = keys; await rawPut("_keys", { aes: keys.aes, mac: keys.mac, uid: me.id }); await rawPut("_owner", { uid: me.id });
+}
+
+/* lock screens */
+function lockScreen(html) {
+  document.body.classList.add("gated"); $("#gate")?.remove();
+  const g = document.createElement("div"); g.id = "gate"; g.innerHTML = `<div class="gate-in">${html}</div>`; document.body.appendChild(g); return g;
+}
+function lockDone() { $("#gate")?.remove(); document.body.classList.remove("gated"); }
+function vaultFlow(me, mode, keyring) {
+  return new Promise(resolve => {
+    const setup = () => {
+      const g = lockScreen(`<div class="gate-k">🔒 Step 1 of 2</div><h2>Lock your journal</h2>
+        <p class="gate-p">Choose a journal passcode. Everything you write, photograph or record gets locked on your phone with it before it's backed up. Nobody else can read it: not the app owner, not Base44.</p>
+        <input class="gin" id="p1" type="password" autocomplete="new-password" placeholder="Journal passcode (8+ characters)">
+        <input class="gin" id="p2" type="password" autocomplete="new-password" placeholder="Type it again">
+        <div class="gate-err" id="perr"></div>
+        <button class="btn primary block" id="pgo">Continue</button>
+        <button class="gate-link" id="pout">Sign out</button>`);
+      g.querySelector("#pout").onclick = () => { b44Logout(); location.reload(); };
+      g.querySelector("#pgo").onclick = async () => {
+        const a = $("#p1").value, b = $("#p2").value;
+        if (a.length < 8) return ($("#perr").textContent = "Use at least 8 characters.");
+        if (a !== b) return ($("#perr").textContent = "Those don't match.");
+        $("#pgo").disabled = true; $("#pgo").innerHTML = `<span class="spin"></span>Locking…`;
+        try {
+          const { raw, code, rec } = await newKeyring(a);
+          const existing = await ent.list("Keyring", null, null, 1);
+          if (existing.length) { $("#perr").textContent = "This account already has a passcode. Reloading…"; setTimeout(() => location.reload(), 1200); return; }
+          await ent.create("Keyring", rec);
+          await adoptKeys(raw, me);
+          recovery(code);
+        } catch (e) { $("#perr").textContent = "Couldn't save: " + e.message; $("#pgo").disabled = false; $("#pgo").textContent = "Continue"; }
+      };
+    };
+    const recovery = (code) => {
+      const g = lockScreen(`<div class="gate-k">🔑 Step 2 of 2</div><h2>Your recovery code</h2>
+        <p class="gate-p">If you ever forget your passcode, this code is the <b>only</b> way back into your journal. Screenshot it or write it down and keep it somewhere safe. It won't be shown again.</p>
+        <div class="rcode" id="rcode">${code}</div>
+        <button class="btn block" id="rcopy" style="background:rgba(255,255,255,.14);color:#fff;border-color:rgba(255,255,255,.3)">Copy code</button>
+        <label class="gate-check"><input type="checkbox" id="rok"> I've saved my recovery code somewhere safe</label>
+        <button class="btn primary block" id="rgo" disabled>Open my journal</button>`);
+      g.querySelector("#rcopy").onclick = () => { navigator.clipboard?.writeText(code).then(() => toast("Copied")).catch(() => {}); };
+      g.querySelector("#rok").onchange = e => { $("#rgo").disabled = !e.target.checked; };
+      g.querySelector("#rgo").onclick = async () => { const n = await queueEverything(); lockDone(); resolve({ moved: n }); };
+    };
+    const unlock = (useRec) => {
+      const g = lockScreen(`<div class="gate-k">🔒 Welcome back</div><h2>Unlock your journal</h2>
+        <p class="gate-p">${useRec ? "Enter the recovery code you saved when you set up your journal." : "Enter your journal passcode to unlock your journal on this device."}</p>
+        <input class="gin" id="u1" ${useRec ? 'autocapitalize="characters" placeholder="XXXX-XXXX-XXXX-XXXX-XXXX"' : 'type="password" autocomplete="current-password" placeholder="Journal passcode"'}>
+        <div class="gate-err" id="uerr"></div>
+        <button class="btn primary block" id="ugo">Unlock</button>
+        <button class="gate-link" id="uswap">${useRec ? "Use my passcode instead" : "Forgot it? Use your recovery code"}</button>
+        <button class="gate-link" id="uout">Sign out</button>`);
+      g.querySelector("#uout").onclick = () => { b44Logout(); location.reload(); };
+      g.querySelector("#uswap").onclick = () => unlock(!useRec);
+      const go = async () => {
+        $("#ugo").disabled = true; $("#ugo").innerHTML = `<span class="spin"></span>Unlocking…`;
+        try {
+          const raw = await unwrapRaw(keyring, $("#u1").value, useRec);
+          if (useRec) vault.pendingRaw = raw.slice();
+          await adoptKeys(raw, me);
+          if (useRec) { lockDone(); setTimeout(() => newPassAfterRecovery(), 300); }
+          else lockDone();
+          resolve({ restored: true });
+        } catch { $("#uerr").textContent = useRec ? "That code didn't work. Check it and try again." : "That passcode didn't work."; $("#ugo").disabled = false; $("#ugo").textContent = "Unlock"; }
+      };
+      g.querySelector("#ugo").onclick = go; g.querySelector("#u1").onkeydown = e => { if (e.key === "Enter") go(); };
+    };
+    mode === "setup" ? setup() : unlock(false);
+  });
+}
+async function vaultStart(me) {
+  vault.user = me;
+  const owner = await rawGet("_owner");
+  if (owner && owner.uid !== me.id) await wipeLocal();
+  const legacy = !owner && (await DB.all("entries")).length > 0;
+  const k = await rawGet("_keys");
+  if (k && k.uid === me.id && k.aes) { vault.keys = { aes: k.aes, mac: k.mac }; return {}; }
+  let rows;
+  try { rows = await ent.list("Keyring", null, "-created_date", 1); }
+  catch { return { offline: true }; }
+  if (!rows.length) return vaultFlow(me, "setup");
+  const res = await vaultFlow(me, "unlock", rows[0]);
+  if (legacy) res.moved = await queueEverything();
+  return res;
+}
+async function changePasscode(newPassOnly) {
+  const o = document.createElement("div"); o.className = "overlay";
+  o.innerHTML = `<div class="sheet"><h3>${newPassOnly ? "Set a new passcode" : "Change journal passcode"}</h3>
+    ${newPassOnly ? `<div class="muted small" style="margin:6px 0">You unlocked with your recovery code. Pick a new passcode so you don't need it next time.</div>` : `<input class="in" id="cp0" type="password" placeholder="Current passcode" style="margin-top:12px">`}
+    <input class="in" id="cp1" type="password" placeholder="New passcode (8+ characters)" style="margin-top:10px">
+    <input class="in" id="cp2" type="password" placeholder="New passcode again" style="margin-top:10px">
+    <div class="hint" id="cperr" style="color:var(--accent)"></div>
+    <div class="row" style="margin-top:14px"><span style="flex:1"></span><button class="btn" data-act="close-modal">${newPassOnly ? "Later" : "Cancel"}</button><button class="btn primary" id="cpgo">Save</button></div></div>`;
+  document.body.appendChild(o);
+  o.querySelector("#cpgo").onclick = async () => {
+    const a = $("#cp1").value, b = $("#cp2").value, err = $("#cperr");
+    if (a.length < 8) return (err.textContent = "Use at least 8 characters."); if (a !== b) return (err.textContent = "Those don't match.");
+    $("#cpgo").disabled = true;
+    try {
+      const [kr] = await ent.list("Keyring", null, "-created_date", 1);
+      const raw = newPassOnly ? vault.pendingRaw : await unwrapRaw(kr, $("#cp0").value, false).catch(() => { throw new Error("Current passcode is wrong."); });
+      if (!raw) throw new Error("Unlock again first.");
+      const salt = rnd(16), p = await wrapRaw(raw, a, salt, 310000); raw.fill(0); vault.pendingRaw = null;
+      await ent.update("Keyring", kr.id, { iter: 310000, salt: b64e(salt), ivp: p.iv, wp: p.w });
+      o.remove(); toast("Passcode changed ✓");
+    } catch (e) { err.textContent = e.message; $("#cpgo").disabled = false; }
+  };
+}
+async function newRecoveryCode() {
+  const pass = prompt("Enter your journal passcode to make a new recovery code:"); if (!pass) return;
+  try {
+    const [kr] = await ent.list("Keyring", null, "-created_date", 1);
+    const raw = await unwrapRaw(kr, pass, false);
+    const code = makeRecovery(), rsalt = rnd(16), r = await wrapRaw(raw, normCode(code), rsalt, 100000); raw.fill(0);
+    await ent.update("Keyring", kr.id, { rsalt: b64e(rsalt), ivr: r.iv, wr: r.w });
+    const o = document.createElement("div"); o.className = "overlay";
+    o.innerHTML = `<div class="sheet"><h3>Your new recovery code</h3><div class="muted small" style="margin:6px 0 12px">Your old code no longer works. Save this one somewhere safe.</div><div class="rcode dark">${code}</div><div class="row" style="margin-top:14px"><span style="flex:1"></span><button class="btn primary" data-act="close-modal">I've saved it</button></div></div>`;
+    document.body.appendChild(o);
+  } catch { toast("That passcode didn't work", 3500); }
+}
+function newPassAfterRecovery() { changePasscode(true); }
+
 /* ---------- events ---------- */
 function openDay(date) {
   if (date === dkey() && !state.dayView) { state.tab = "today"; render(); return; }
@@ -1847,7 +2166,16 @@ document.addEventListener("click", async ev => {
     case "gate-in": b44Login("login"); break;
     case "gate-up": b44Login("register"); break;
     case "save-hour": S.set("summaryHour", +$("#sHour").value); toast("Saved"); break;
-    case "b44-out": if (!confirm("Sign out of My Life on this phone?")) break; b44Logout(); S.set("b44user", null); location.reload(); break;
+    case "b44-out": {
+      if (!confirm("Sign out of My Life on this phone? Your journal stays safe in your account.")) break;
+      await syncNow();
+      const left = (await DB.all("outbox")).length;
+      if (left && !confirm(`${left} change${left > 1 ? "s haven't" : " hasn't"} uploaded yet (are you offline?). Sign out anyway and lose ${left > 1 ? "them" : "it"}?`)) break;
+      await wipeLocal(); b44Logout(); S.set("b44user", null); location.reload(); break;
+    }
+    case "sync-now": syncNow(); break;
+    case "pass-change": changePasscode(false); break;
+    case "rec-new": newRecoveryCode(); break;
   }
 });
 document.addEventListener("change", ev => {
@@ -1866,7 +2194,8 @@ document.addEventListener("input", ev => {
 });
 window.addEventListener("popstate", () => { if (state.dayView) { state.dayView = null; render(); } else if (state.tripView) { state.tripView = null; render(); } });
 document.addEventListener("visibilitychange", () => {
-  if (document.visibilityState !== "visible") { stopMic(); return; }
+  if (document.visibilityState !== "visible") { stopMic(); if (ON_B44 && vault.keys) syncNow(); return; }
+  if (ON_B44 && vault.keys) syncNow();
   if (state.todayKey !== dkey()) { state.todayKey = dkey(); state.cond = null; if (!state.dayView && state.tab === "today") render(); }
   autoRun();
 });
@@ -1890,6 +2219,16 @@ document.addEventListener("visibilitychange", () => {
     } catch { /* offline: let them in with the saved session */ }
   }
   try { await DB.open(); } catch (e) { $("#view").innerHTML = `<div class="empty">This browser can't store your journal (${esc(e.message)}). Try opening it in Safari or Chrome, not a private window.</div>`; return; }
+  if (ON_B44) {
+    const me = S.get("b44user", null);
+    if (!me) { b44Logout(); showGate(); return; }
+    const res = await vaultStart(me);
+    if (res.offline) { lockScreen(`<h2>Can't reach your journal</h2><p class="gate-p">${navigator.onLine ? "Your journal's server didn't answer. Give it a moment and try again." : "You're offline. Connect to the internet once to unlock your journal on this phone."}</p><button class="btn primary block" onclick="location.reload()">Try again</button>`); return; }
+    if (res.restored) toast("Unlocked. Restoring your journal…", 3500);
+    if (res.moved) toast(`Locked ✓ Backing up ${res.moved} item${res.moved === 1 ? "" : "s"} to your account…`, 4000);
+    syncNow(); setInterval(() => { if (document.visibilityState === "visible") syncNow(); }, 60e3);
+    window.addEventListener("online", () => syncNow());
+  }
   render();
   setTimeout(autoRun, 3000);
   setInterval(autoRun, 5 * 60e3);
