@@ -277,7 +277,19 @@ const S = {
   set(k, v) { try { localStorage.setItem("ml_" + k, JSON.stringify(v)); } catch {} }
 };
 const DEFAULT_MODEL = "claude-haiku-5-5";
-const hasKey = () => !!S.get("apiKey", "");
+/* Base44 hosting: AI through the app's own server, no API key needed */
+const B44_APP = "6b21419a80817e8eda1f76dc";
+const ON_B44 = !/github\.io$/.test(location.hostname) && location.protocol === "https:";
+(() => {
+  try {
+    const u = new URL(location.href), t = u.searchParams.get("access_token");
+    if (t) { localStorage.setItem("base44_access_token", t); u.searchParams.delete("access_token"); history.replaceState(null, "", u.pathname + (u.search || "") + u.hash); }
+  } catch {}
+})();
+const b44Token = () => { if (!ON_B44) return ""; try { return localStorage.getItem("base44_access_token") || ""; } catch { return ""; } };
+const b44Login = () => { location.href = "/login?from_url=" + encodeURIComponent(location.origin + location.pathname); };
+const b44Logout = () => { try { localStorage.removeItem("base44_access_token"); } catch {} };
+const hasKey = () => !!S.get("apiKey", "") || (!!b44Token() && S.get("b44ai", true) !== false);
 const summaryHour = () => Number(S.get("summaryHour", 22));
 const fmtT = c => c == null || isNaN(c) ? "" : (S.get("units", "C") === "F" ? Math.round(c * 9 / 5 + 32) + "°F" : Math.round(c) + "°C");
 
@@ -559,8 +571,17 @@ const MILESTONES = [3, 7, 14, 30, 50, 100, 200, 365, 500, 1000];
 
 /* ---------- AI ---------- */
 async function llm(system, user, maxTokens = 800, history = []) {
+  const tok = b44Token();
+  if (tok && S.get("b44ai", true) !== false) {
+    const r = await fetch("/api/ai", { method: "POST", headers: { "content-type": "application/json", Authorization: "Bearer " + tok }, body: JSON.stringify({ system, maxTokens, messages: [...history, { role: "user", content: user }] }) });
+    const j = await r.json().catch(() => ({}));
+    if (r.ok && typeof j.text === "string") return j.text.trim();
+    if (r.status === 401) b44Logout();
+    if (r.status === 403) S.set("b44ai", false);
+    if (!S.get("apiKey", "")) throw new Error(j.error || (r.status === 401 ? "Your sign-in expired. Sign in again in Settings." : "AI request failed (" + r.status + ")"));
+  }
   const key = S.get("apiKey", "");
-  if (!key) throw new Error("Add your API key in Settings first.");
+  if (!key) throw new Error(ON_B44 ? "Sign in under Settings to turn on AI." : "Add your API key in Settings first.");
   const r = await fetch("https://api.anthropic.com/v1/messages", {
     method: "POST",
     headers: { "content-type": "application/json", "x-api-key": key, "anthropic-version": "2023-06-01", "anthropic-dangerous-direct-browser-access": "true" },
@@ -895,7 +916,7 @@ async function fillSummary(date) {
     return;
   }
   if (!n) { el.innerHTML = ""; return; }
-  if (!hasKey()) { el.innerHTML = `<div class="card"><h3>Summary</h3><div class="muted small">Add your Anthropic API key in Settings and a written summary of each day will appear here automatically.</div><button class="btn" style="margin-top:10px" data-act="tab" data-tab="settings">Open Settings</button></div>`; return; }
+  if (!hasKey()) { el.innerHTML = `<div class="card"><h3>Summary</h3><div class="muted small">Turn on AI in Settings and a written summary of each day will appear here automatically.</div><button class="btn" style="margin-top:10px" data-act="tab" data-tab="settings">Open Settings</button></div>`; return; }
   el.innerHTML = `<div class="card"><h3>Summary</h3><div class="muted small">${isToday ? `Your summary writes itself after ${hourLabel(summaryHour())} tonight.` : "This day's summary is on its way."}</div><button class="btn" style="margin-top:10px" data-act="summarize" data-date="${esc(date)}">Write it now</button></div>`;
 }
 const hourLabel = h => new Date(2000, 0, 1, h).toLocaleTimeString([], { hour: "numeric" });
@@ -1047,7 +1068,7 @@ async function renderRecaps() {
   $("#view").innerHTML = `<div class="page-head"><div class="eyebrow">Looking back</div><h1>Recaps</h1></div>
     ${hasKey() ? `<div class="card"><h3>So far</h3><div class="muted small">Recaps write themselves when each week and month ends. Want one early?</div>
       <div class="row" style="margin-top:10px;flex-wrap:wrap"><button class="btn" data-act="gen-recap" data-kind="week" data-key="${wk}">This week so far</button><button class="btn" data-act="gen-recap" data-kind="month" data-key="${mo}">This month so far</button></div></div>`
-      : `<div class="card"><div class="muted small">Add your Anthropic API key in Settings and weekly and monthly recaps will write themselves from your daily summaries.</div><button class="btn" style="margin-top:10px" data-act="tab" data-tab="settings">Open Settings</button></div>`}
+      : `<div class="card"><div class="muted small">Turn on AI in Settings and weekly and monthly recaps will write themselves from your daily summaries.</div><button class="btn" style="margin-top:10px" data-act="tab" data-tab="settings">Open Settings</button></div>`}
     <div id="xtra"></div>
     ${cur.map(card).join("")}${past.map(card).join("") || (cur.length ? "" : `<div class="empty">Your first weekly recap will appear after your first full week of entries.</div>`)}`;
   const years = [...new Set((await DB.all("entries")).map(e => e.date.slice(0, 4)))].sort().reverse();
@@ -1071,7 +1092,11 @@ async function renderSettings() {
   const last = S.get("lastBackup", 0);
   const hours = [18, 19, 20, 21, 22, 23].map(h => `<option value="${h}" ${summaryHour() === h ? "selected" : ""}>${hourLabel(h)}</option>`).join("");
   $("#view").innerHTML = `<div class="page-head"><button class="link back" data-act="tab" data-tab="today">‹ Today</button><h1>Settings</h1></div>
-  <div class="card"><h3>AI summaries</h3>
+  ${ON_B44 ? `<div class="card"><h3>AI, built in</h3>
+    ${b44Token() ? `<div class="small">✓ Signed in. Summaries, questions, recaps and Ask run on this app's own AI. No key needed.</div><button class="btn" style="margin-top:10px" data-act="b44-out">Sign out</button>`
+      : `<div class="muted small">Sign in once and all the AI features run on this app. No Anthropic key needed.</div><button class="btn primary" style="margin-top:10px" data-act="b44-in">Sign in</button>`}
+  </div>` : ""}
+  <div class="card"><h3>${ON_B44 ? "Or use your own Anthropic key" : "AI summaries"}</h3>
     <div class="muted small">Summaries, follow-up questions and recaps use Claude through your own Anthropic API key. The key is saved only on this phone. Get one at console.anthropic.com.</div>
     <label class="f" for="sKey">Anthropic API key</label><input class="in" id="sKey" type="password" autocomplete="off" placeholder="sk-ant-…" value="${esc(S.get("apiKey", ""))}">
     <label class="f" for="sModel">Model</label><input class="in" id="sModel" autocomplete="off" value="${esc(S.get("model", DEFAULT_MODEL))}">
@@ -1313,7 +1338,7 @@ async function renderAsk() {
   const chat = state.askLog.map(m => m.role === "user" ? `<div class="bubble me">${esc(m.text)}</div>` : `<div class="bubble ai">${linkDates(mdLite(m.text))}</div>`).join("");
   const sugg = ["When did I last go paddleboarding?", "What was I doing this time last year?", "Who have I spent the most time with lately?", "What's been on my mind this month?", "What were the best days this month?"];
   $("#view").innerHTML = `<div class="page-head"><div class="eyebrow">Your life, searchable</div><h1>Ask</h1></div>
-    ${hasKey() ? "" : `<div class="banner">Add your Anthropic API key in Settings to ask your journal questions. <button class="link" data-act="tab" data-tab="settings">Settings</button></div>`}
+    ${hasKey() ? "" : `<div class="banner">Turn on AI in Settings to ask your journal questions. <button class="link" data-act="tab" data-tab="settings">Settings</button></div>`}
     <div id="chat">${chat || `<div class="card"><div class="muted small" style="margin-bottom:10px">Ask anything about your own life. Answers come only from what you've recorded.</div><div class="chips">${sugg.map(s => `<button class="chipbtn" data-act="ask-sugg">${esc(s)}</button>`).join("")}</div></div>`}</div>
     <div class="askbar"><textarea id="askIn" rows="1" placeholder="Ask your journal…"></textarea><button class="btn primary" data-act="ask-send" aria-label="Ask">↑</button></div>
     <div id="memview"></div>`;
@@ -1790,6 +1815,8 @@ document.addEventListener("click", async ev => {
       toast(ok ? "Protected ✓" : "Your browser said no. Add My Life to your home screen, then try again.", 4500); renderSettings(); break;
     }
     case "export": exportData(); break;
+    case "b44-in": S.set("b44ai", true); b44Login(); break;
+    case "b44-out": b44Logout(); toast("Signed out"); renderSettings(); break;
   }
 });
 document.addEventListener("change", ev => {
