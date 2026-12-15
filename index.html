@@ -165,10 +165,6 @@ body.gated nav,body.gated .topbar{display:none}
 .gate-link{display:block;width:100%;background:none;border:0;color:#fff;opacity:.8;margin-top:14px;font-size:14px;text-decoration:underline}
 .rcode{font-family:ui-monospace,Menlo,monospace;font-size:clamp(14px,4.4vw,21px);letter-spacing:.02em;white-space:nowrap;overflow-x:auto;text-align:center;background:rgba(0,0,0,.25);border-radius:14px;padding:16px 10px;margin:4px 0 12px;user-select:all;-webkit-user-select:all}
 .rcode.dark{background:var(--chip);color:var(--ink)}
-#lock{position:fixed;inset:0;z-index:140;display:flex;align-items:center;justify-content:center;padding:24px;color:#fff;background:linear-gradient(170deg,rgba(11,23,48,.96),rgba(58,45,92,.96) 50%,rgba(196,85,58,.96));backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px)}
-.lock-in{width:100%;max-width:360px;text-align:center}
-#lock h2{color:#fff;font-size:28px;margin:14px 0 22px}
-#lock .btn.primary{background:#fff;color:#2b2420;border-color:#fff;padding:14px}
 .gate-check{display:flex;gap:10px;align-items:flex-start;font-size:15px;margin:16px 0 14px}
 /* features */
 .extras{display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin-top:12px}
@@ -1147,10 +1143,7 @@ async function renderSettings() {
     <div class="small" id="syncLine" style="margin-top:8px"></div>
     <div class="row" style="margin-top:12px;flex-wrap:wrap"><button class="btn" data-act="sync-now">Sync now</button><button class="btn" data-act="pass-change">Change passcode</button><button class="btn" data-act="rec-new">New recovery code</button></div>
   </div>
-  <div class="card"><div class="spread"><h3 style="margin:0">🔐 App lock</h3><span class="small ${lockCfg().on ? "" : "muted"}">${lockCfg().on ? [lockCfg().bio && "Face ID", lockCfg().pin && "PIN"].filter(Boolean).join(" + ") + " · on" : "Off"}</span></div>
-    <div class="muted small" style="margin-top:6px">Ask for Face ID, fingerprint or a PIN when the app opens.</div>
-    <button class="btn" style="margin-top:10px" data-act="lock-set">${lockCfg().on ? "Change" : "Turn on"}</button>
-  </div>` : ""}
+` : ""}
   <div class="card" ${ON_B44 ? 'style="display:none"' : ""}><h3>AI summaries</h3>
     <div class="muted small">Summaries, follow-up questions and recaps use Claude through your own Anthropic API key. The key is saved only on this phone. Get one at console.anthropic.com.</div>
     <label class="f" for="sKey">Anthropic API key</label><input class="in" id="sKey" type="password" autocomplete="off" placeholder="sk-ant-…" value="${esc(S.get("apiKey", ""))}">
@@ -2053,102 +2046,6 @@ async function newRecoveryCode() {
 }
 function newPassAfterRecovery() { changePasscode(true); }
 
-/* =====================================================================
-   APP LOCK: Face ID / fingerprint (the phone's passkey support) or a PIN,
-   with the journal passcode as a last resort. A privacy screen on top of
-   the encryption: it keeps someone holding your unlocked phone out.
-   ===================================================================== */
-const lockCfg = () => S.get("lock", null) || { on: false, bio: "", pin: null, after: 1 };
-async function bioAvailable() {
-  try { return !!(window.PublicKeyCredential && await PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable()); } catch { return false; }
-}
-async function pinHash(pin, saltB64) {
-  const base = await crypto.subtle.importKey("raw", te.encode(pin), "PBKDF2", false, ["deriveBits"]);
-  return b64e(await crypto.subtle.deriveBits({ name: "PBKDF2", salt: b64d(saltB64), iterations: 150000, hash: "SHA-256" }, base, 256));
-}
-async function bioRegister() {
-  const me = S.get("b44user", {}) || {};
-  const cred = await navigator.credentials.create({ publicKey: {
-    challenge: rnd(32), rp: { name: "My Life", id: location.hostname },
-    user: { id: te.encode((me.id || "me").slice(0, 60)), name: me.email || "My Life", displayName: "My Life app lock" },
-    pubKeyCredParams: [{ type: "public-key", alg: -7 }, { type: "public-key", alg: -257 }],
-    authenticatorSelection: { authenticatorAttachment: "platform", userVerification: "required", residentKey: "discouraged" }, timeout: 60000 } });
-  return b64e(cred.rawId);
-}
-async function bioCheck(id) {
-  await navigator.credentials.get({ publicKey: { challenge: rnd(32), allowCredentials: [{ type: "public-key", id: b64d(id), transports: ["internal"] }], userVerification: "required", timeout: 60000 } });
-  return true;
-}
-let lockOpen = false, hiddenAt = 0;
-function showLock() {
-  const cfg = lockCfg();
-  if (!ON_B44 || !cfg.on || lockOpen) return Promise.resolve();
-  lockOpen = true; stopMic();
-  return new Promise(resolve => {
-    const l = document.createElement("div"); l.id = "lock";
-    l.innerHTML = `<div class="lock-in"><img src="icon-192.png" alt="" class="gate-logo"><h2>My Life is locked</h2>
-      ${cfg.bio ? `<button class="btn primary block" id="lkBio">Unlock with Face ID / fingerprint</button>` : ""}
-      ${cfg.pin ? `<input class="gin" id="lkPin" type="password" inputmode="numeric" autocomplete="off" maxlength="8" placeholder="Enter your PIN" style="text-align:center;letter-spacing:.3em;margin-top:12px">` : ""}
-      <div class="gate-err" id="lkErr"></div>
-      <button class="gate-link" id="lkPass">Use my journal passcode instead</button></div>`;
-    document.body.appendChild(l);
-    let tries = 0;
-    const done = () => { l.remove(); lockOpen = false; resolve(); };
-    const bio = async () => { try { await bioCheck(cfg.bio); done(); } catch { $("#lkErr").textContent = cfg.pin ? "Didn't work. Use your PIN." : "Didn't work. Try again."; } };
-    l.querySelector("#lkBio")?.addEventListener("click", bio);
-    const pin = l.querySelector("#lkPin");
-    if (pin) pin.addEventListener("input", async () => {
-      if (pin.value.length < cfg.pin.len) return;
-      if (await pinHash(pin.value, cfg.pin.salt) === cfg.pin.hash) return done();
-      tries++; pin.value = "";
-      $("#lkErr").textContent = tries >= 5 ? "Too many tries. Use your journal passcode." : "Wrong PIN.";
-      if (tries >= 5) pin.disabled = true;
-    });
-    l.querySelector("#lkPass").onclick = async () => {
-      const pass = prompt("Journal passcode:"); if (!pass) return;
-      $("#lkErr").innerHTML = `<span class="spin"></span>Checking…`;
-      try { const [kr] = await ent.list("Keyring", null, "-created_date", 1); const raw = await unwrapRaw(kr, pass, false); raw.fill(0); done(); }
-      catch { $("#lkErr").textContent = navigator.onLine ? "That passcode didn't work." : "Connect to the internet to use your passcode."; }
-    };
-    if (cfg.bio && !cfg.pin) setTimeout(bio, 350); else if (pin) setTimeout(() => pin.focus(), 300);
-  });
-}
-async function lockSheet() {
-  const cfg = lockCfg(), hasBio = await bioAvailable();
-  const o = document.createElement("div"); o.className = "overlay";
-  o.innerHTML = `<div class="sheet"><h3>🔐 App lock</h3><div class="muted small" style="margin:6px 0 12px">Ask for Face ID, your fingerprint or a PIN when My Life opens, so nobody holding your unlocked phone can read your journal.</div>
-    ${hasBio ? `<label class="row" style="font-weight:600;margin:10px 0"><input type="checkbox" id="lkB" ${cfg.bio ? "checked" : ""}> Face ID / fingerprint</label>` : `<div class="hint">Face ID / fingerprint isn't available in this browser. Add My Life to your home screen and open it from there, or use a PIN.</div>`}
-    <label class="row" style="font-weight:600;margin:10px 0"><input type="checkbox" id="lkP" ${cfg.pin ? "checked" : ""}> PIN ${hasBio ? "(backup)" : ""}</label>
-    <input class="in" id="lkPinNew" type="password" inputmode="numeric" maxlength="8" placeholder="4 to 8 digits" style="display:none">
-    <label class="f" for="lkAfter">Lock again after I leave the app for</label>
-    <select class="in" id="lkAfter">${[[0, "Right away"], [1, "1 minute"], [5, "5 minutes"], [15, "15 minutes"], [60, "1 hour"]].map(([v, l]) => `<option value="${v}" ${cfg.after === v ? "selected" : ""}>${l}</option>`).join("")}</select>
-    <div class="hint" id="lkE" style="color:var(--accent)"></div>
-    <div class="row" style="margin-top:14px"><span style="flex:1"></span><button class="btn" data-act="close-modal">Cancel</button><button class="btn primary" id="lkSave">Save</button></div></div>`;
-  document.body.appendChild(o);
-  const pinIn = o.querySelector("#lkPinNew"), pinBox = o.querySelector("#lkP");
-  const showPin = () => { pinIn.style.display = pinBox.checked && !cfg.pin ? "block" : "none"; };
-  pinBox.onchange = () => { if (pinBox.checked && cfg.pin) { cfg.pin = null; } showPin(); pinIn.style.display = pinBox.checked ? "block" : "none"; }; showPin();
-  o.querySelector("#lkSave").onclick = async () => {
-    const err = o.querySelector("#lkE"); err.textContent = "";
-    const next = { on: false, bio: "", pin: null, after: +o.querySelector("#lkAfter").value };
-    try {
-      const wantBio = o.querySelector("#lkB")?.checked;
-      if (wantBio) next.bio = cfg.bio || await bioRegister();
-      if (pinBox.checked) {
-        if (cfg.pin && pinIn.style.display === "none") next.pin = cfg.pin;
-        else {
-          const v = pinIn.value.trim();
-          if (!/^\d{4,8}$/.test(v)) { err.textContent = "Use 4 to 8 digits for the PIN."; return; }
-          const salt = b64e(rnd(16)); next.pin = { salt, hash: await pinHash(v, salt), len: v.length };
-        }
-      }
-      next.on = !!(next.bio || next.pin);
-      S.set("lock", next); o.remove();
-      toast(next.on ? "App lock is on 🔐" : "App lock is off"); renderSettings();
-    } catch (e) { err.textContent = e.name === "NotAllowedError" ? "Face ID / fingerprint was cancelled." : "Couldn't set that up: " + e.message; }
-  };
-}
-
 /* ---------- events ---------- */
 function openDay(date) {
   if (date === dkey() && !state.dayView) { state.tab = "today"; render(); return; }
@@ -2275,10 +2172,9 @@ document.addEventListener("click", async ev => {
       await syncNow();
       const left = (await DB.all("outbox")).length;
       if (left && !confirm(`${left} change${left > 1 ? "s haven't" : " hasn't"} uploaded yet (are you offline?). Sign out anyway and lose ${left > 1 ? "them" : "it"}?`)) break;
-      await wipeLocal(); b44Logout(); S.set("b44user", null); S.set("lock", null); location.reload(); break;
+      await wipeLocal(); b44Logout(); S.set("b44user", null); location.reload(); break;
     }
     case "sync-now": syncNow(); break;
-    case "lock-set": lockSheet(); break;
     case "pass-change": changePasscode(false); break;
     case "rec-new": newRecoveryCode(); break;
   }
@@ -2299,8 +2195,8 @@ document.addEventListener("input", ev => {
 });
 window.addEventListener("popstate", () => { if (state.dayView) { state.dayView = null; render(); } else if (state.tripView) { state.tripView = null; render(); } });
 document.addEventListener("visibilitychange", () => {
-  if (document.visibilityState !== "visible") { stopMic(); hiddenAt = Date.now(); if (ON_B44 && vault.keys) syncNow(); return; }
-  if (ON_B44 && vault.keys) { syncNow(); const c = lockCfg(); if (c.on && hiddenAt && Date.now() - hiddenAt >= c.after * 60e3) showLock(); }
+  if (document.visibilityState !== "visible") { stopMic(); if (ON_B44 && vault.keys) syncNow(); return; }
+  if (ON_B44 && vault.keys) syncNow();
   if (state.todayKey !== dkey()) { state.todayKey = dkey(); state.cond = null; if (!state.dayView && state.tab === "today") render(); }
   autoRun();
 });
@@ -2331,7 +2227,7 @@ document.addEventListener("visibilitychange", () => {
     if (res.offline) { lockScreen(`<h2>Can't reach your journal</h2><p class="gate-p">${navigator.onLine ? "Your journal's server didn't answer. Give it a moment and try again." : "You're offline. Connect to the internet once to unlock your journal on this phone."}</p><button class="btn primary block" onclick="location.reload()">Try again</button>`); return; }
     if (res.restored) toast("Unlocked. Restoring your journal…", 3500);
     if (res.moved) toast(`Locked ✓ Backing up ${res.moved} item${res.moved === 1 ? "" : "s"} to your account…`, 4000);
-    await showLock();
+    S.set("lock", null);
     syncNow(); setInterval(() => { if (document.visibilityState === "visible") syncNow(); }, 60e3);
     window.addEventListener("online", () => syncNow());
   }
