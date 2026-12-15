@@ -147,6 +147,15 @@ textarea:focus,input:focus,select:focus{outline:2px solid var(--accent-2);outlin
 .cal .c.blank{background:none;border:0;cursor:default}
 .cal .c.none{opacity:.55;cursor:default}
 .confetti{position:fixed;inset:0;z-index:90;pointer-events:none;width:100%;height:100%}
+body.gated nav,body.gated .topbar{display:none}
+#gate{position:fixed;inset:0;z-index:100;display:flex;align-items:flex-end;justify-content:center;padding:24px 24px calc(34px + var(--safe-b));color:#fff;background:linear-gradient(170deg,#0b1730 0%,#3a2d5c 38%,#c4553a 78%,#f09a76 100%)}
+.gate-in{width:100%;max-width:420px;animation:fadeup .8s ease both}
+.gate-logo{width:72px;height:72px;border-radius:18px;box-shadow:0 8px 24px rgba(0,0,0,.3)}
+#gate h1{font-size:44px;margin:16px 0 8px;color:#fff}
+#gate p{font-family:var(--serif);font-size:19px;line-height:1.5;opacity:.92;margin:0 0 26px}
+#gate .btn.primary{background:#fff;color:#2b2420;border-color:#fff;padding:14px}
+#gate .btn{padding:14px}
+.gate-note{text-align:center;font-size:13px;opacity:.8;margin-top:16px}
 /* features */
 .extras{display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin-top:12px}
 .extras button{border:1px solid var(--line);background:var(--bg);border-radius:999px;padding:7px 12px;font-size:13px;font-weight:600;color:var(--ink)}
@@ -287,9 +296,27 @@ const ON_B44 = !/github\.io$/.test(location.hostname) && location.protocol === "
   } catch {}
 })();
 const b44Token = () => { if (!ON_B44) return ""; try { return localStorage.getItem("base44_access_token") || ""; } catch { return ""; } };
-const b44Login = () => { location.href = "/login?from_url=" + encodeURIComponent(location.origin + location.pathname); };
-const b44Logout = () => { try { localStorage.removeItem("base44_access_token"); } catch {} };
-const hasKey = () => !!S.get("apiKey", "") || (!!b44Token() && S.get("b44ai", true) !== false);
+const b44Login = (page = "login") => { location.href = "/" + page + "?returnTo=" + encodeURIComponent(location.origin + "/"); };
+const b44Logout = () => { try { localStorage.removeItem("base44_access_token"); localStorage.removeItem("token"); } catch {} };
+const hasKey = () => ON_B44 ? !!b44Token() : !!S.get("apiKey", "");
+async function b44Me() {
+  const r = await fetch(`/api/apps/${B44_APP}/entities/User/me`, { headers: { "X-App-Id": B44_APP, Authorization: "Bearer " + b44Token() } });
+  if (r.status === 401 || r.status === 403) return null;
+  if (!r.ok) throw new Error("offline");
+  return r.json();
+}
+function showGate() {
+  document.body.classList.add("gated");
+  const g = document.createElement("div"); g.id = "gate";
+  g.innerHTML = `<div class="gate-in">
+    <img src="icon-192.png" alt="" class="gate-logo">
+    <h1>My Life</h1>
+    <p>A private journal you talk to. It remembers your days, your people and your places, and writes the story back to you.</p>
+    <button class="btn primary block" data-act="gate-in">Sign in</button>
+    <button class="btn block" style="margin-top:10px;background:rgba(255,255,255,.14);color:#fff;border-color:rgba(255,255,255,.3)" data-act="gate-up">Create an account</button>
+    <div class="gate-note">🔒 Only you can see your journal.</div></div>`;
+  document.body.appendChild(g);
+}
 const summaryHour = () => Number(S.get("summaryHour", 22));
 const fmtT = c => c == null || isNaN(c) ? "" : (S.get("units", "C") === "F" ? Math.round(c * 9 / 5 + 32) + "°F" : Math.round(c) + "°C");
 
@@ -572,16 +599,16 @@ const MILESTONES = [3, 7, 14, 30, 50, 100, 200, 365, 500, 1000];
 /* ---------- AI ---------- */
 async function llm(system, user, maxTokens = 800, history = []) {
   const tok = b44Token();
-  if (tok && S.get("b44ai", true) !== false) {
+  if (ON_B44) {
+    if (!tok) throw new Error("Sign in to use the AI features.");
     const r = await fetch("/api/ai", { method: "POST", headers: { "content-type": "application/json", Authorization: "Bearer " + tok }, body: JSON.stringify({ system, maxTokens, messages: [...history, { role: "user", content: user }] }) });
     const j = await r.json().catch(() => ({}));
     if (r.ok && typeof j.text === "string") return j.text.trim();
-    if (r.status === 401) b44Logout();
-    if (r.status === 403) S.set("b44ai", false);
-    if (!S.get("apiKey", "")) throw new Error(j.error || (r.status === 401 ? "Your sign-in expired. Sign in again in Settings." : "AI request failed (" + r.status + ")"));
+    if (r.status === 401) { b44Logout(); showGate(); }
+    throw new Error(j.error || "AI request failed (" + r.status + ")");
   }
   const key = S.get("apiKey", "");
-  if (!key) throw new Error(ON_B44 ? "Sign in under Settings to turn on AI." : "Add your API key in Settings first.");
+  if (!key) throw new Error("Add your API key in Settings first.");
   const r = await fetch("https://api.anthropic.com/v1/messages", {
     method: "POST",
     headers: { "content-type": "application/json", "x-api-key": key, "anthropic-version": "2023-06-01", "anthropic-dangerous-direct-browser-access": "true" },
@@ -1092,15 +1119,17 @@ async function renderSettings() {
   const last = S.get("lastBackup", 0);
   const hours = [18, 19, 20, 21, 22, 23].map(h => `<option value="${h}" ${summaryHour() === h ? "selected" : ""}>${hourLabel(h)}</option>`).join("");
   $("#view").innerHTML = `<div class="page-head"><button class="link back" data-act="tab" data-tab="today">‹ Today</button><h1>Settings</h1></div>
-  ${ON_B44 ? `<div class="card"><h3>AI, built in</h3>
-    ${b44Token() ? `<div class="small">✓ Signed in. Summaries, questions, recaps and Ask run on this app's own AI. No key needed.</div><button class="btn" style="margin-top:10px" data-act="b44-out">Sign out</button>`
-      : `<div class="muted small">Sign in once and all the AI features run on this app. No Anthropic key needed.</div><button class="btn primary" style="margin-top:10px" data-act="b44-in">Sign in</button>`}
+  ${ON_B44 ? `<div class="card"><h3>Account</h3>
+    <div class="small">Signed in as <b>${esc(S.get("b44user", {}).email || "you")}</b></div>
+    <div class="muted small" style="margin-top:4px">Summaries, questions, recaps and Ask run on the app's own AI. No key needed.</div>
+    <label class="f" for="sHour">Write today's summary after</label><select class="in" id="sHour">${hours}</select>
+    <div class="row" style="margin-top:12px"><button class="btn" data-act="save-hour">Save</button><span style="flex:1"></span><button class="btn" data-act="b44-out">Sign out</button></div>
   </div>` : ""}
-  <div class="card"><h3>${ON_B44 ? "Or use your own Anthropic key" : "AI summaries"}</h3>
+  <div class="card" ${ON_B44 ? 'style="display:none"' : ""}><h3>AI summaries</h3>
     <div class="muted small">Summaries, follow-up questions and recaps use Claude through your own Anthropic API key. The key is saved only on this phone. Get one at console.anthropic.com.</div>
     <label class="f" for="sKey">Anthropic API key</label><input class="in" id="sKey" type="password" autocomplete="off" placeholder="sk-ant-…" value="${esc(S.get("apiKey", ""))}">
     <label class="f" for="sModel">Model</label><input class="in" id="sModel" autocomplete="off" value="${esc(S.get("model", DEFAULT_MODEL))}">
-    <label class="f" for="sHour">Write today's summary after</label><select class="in" id="sHour">${hours}</select>
+    ${ON_B44 ? "" : `<label class="f" for="sHour">Write today's summary after</label><select class="in" id="sHour">${hours}</select>`}
     <div class="row" style="margin-top:14px"><button class="btn primary" data-act="save-settings">Save</button><button class="btn" data-act="test-key">Test key</button></div>
   </div>
   <div class="card"><h3>Voice</h3>
@@ -1815,8 +1844,10 @@ document.addEventListener("click", async ev => {
       toast(ok ? "Protected ✓" : "Your browser said no. Add My Life to your home screen, then try again.", 4500); renderSettings(); break;
     }
     case "export": exportData(); break;
-    case "b44-in": S.set("b44ai", true); b44Login(); break;
-    case "b44-out": b44Logout(); toast("Signed out"); renderSettings(); break;
+    case "gate-in": b44Login("login"); break;
+    case "gate-up": b44Login("register"); break;
+    case "save-hour": S.set("summaryHour", +$("#sHour").value); toast("Saved"); break;
+    case "b44-out": if (!confirm("Sign out of My Life on this phone?")) break; b44Logout(); S.set("b44user", null); location.reload(); break;
   }
 });
 document.addEventListener("change", ev => {
@@ -1849,6 +1880,14 @@ document.addEventListener("visibilitychange", () => {
     enableTilt(false).then(ok => {
       if (!ok) document.addEventListener("touchend", () => enableTilt(true), { once: true });
     });
+  }
+  if (ON_B44) {
+    if (!b44Token()) { showGate(); return; }
+    try {
+      const me = await b44Me();
+      if (!me) { b44Logout(); showGate(); return; }
+      S.set("b44user", { id: me.id, email: me.email, name: me.full_name || "" });
+    } catch { /* offline: let them in with the saved session */ }
   }
   try { await DB.open(); } catch (e) { $("#view").innerHTML = `<div class="empty">This browser can't store your journal (${esc(e.message)}). Try opening it in Safari or Chrome, not a private window.</div>`; return; }
   render();
