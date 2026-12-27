@@ -805,7 +805,7 @@ function setMicUI(on) {
 }
 function hint(msg) { const h = $("#micHint"); if (h) h.textContent = msg; }
 async function toggleMic() {
-  if (state.listening) return stopMic();
+  if (state.listening) return stopAndSave();
   const ta = $("#draft"); if (!ta) return;
   const keep = S.get("keepAudio", true) && window.MediaRecorder && navigator.mediaDevices?.getUserMedia;
   if (!SR && !keep) { hint("Voice typing isn't available here. Tap the box and use the microphone on your keyboard instead."); ta.focus(); return; }
@@ -823,7 +823,7 @@ function startRec() {
     let fin = "", int = "";
     for (const r of e.results) { if (r.isFinal) fin += r[0].transcript; else int += r[0].transcript; }
     const ta = $("#draft"); if (!ta) return;
-    ta.value = recBase + fin + int; state.draft = ta.value; ta.scrollTop = ta.scrollHeight;
+    ta.value = recBase + fin + int; state.draft = ta.value; rememberDraft(ta.value); ta.scrollTop = ta.scrollHeight;
     const b = $("#micBtn"); if (b) { b.classList.add("loud"); clearTimeout(state.loudT); state.loudT = setTimeout(() => b.classList.remove("loud"), 700); }
   };
   rec.onerror = e => {
@@ -849,6 +849,16 @@ function stopMic() {
     state.recStopping = r.stop().then(b => { if (b && b.size > 2000) state.pendingAudio.push(b); state.recStopping = null; audioChip(); });
   }
   if (was) setMicUI(false);
+}
+
+/* the text box survives the app being closed */
+function rememberDraft(text) { S.set("draft", text ? { date: state.composerDate, text } : null); }
+async function stopAndSave() {
+  stopMic(); hint("");
+  if (state.recStopping) await state.recStopping;
+  await sleep(700); // let the last spoken words land in the box
+  const ta = $("#draft");
+  if (ta && ta.value.trim()) await saveEntry();
 }
 
 /* keep the screen on while My Life is open */
@@ -881,11 +891,11 @@ function composerHTML(date, isToday) {
     ${isToday ? "" : `<h3 style="text-align:left">Add something you remember</h3>`}
     <button class="mic" id="micBtn" data-act="mic" aria-label="Talk">🎙</button>
     <div class="miclabel" id="micLabel">Tap to talk</div>
-    <button class="stopbtn" id="stopBtn" data-act="mic-stop" hidden>■ Stop recording</button>
+    <button class="stopbtn" id="stopBtn" data-act="mic-stop" hidden>■ Stop &amp; save</button>
     <div id="qchip"></div>
     <textarea id="draft" placeholder="${isToday ? "Tell me about your day…" : "What happened that day?"}">${esc(state.composerDate === date ? state.draft : "")}</textarea>
     <div id="audioChip"></div>
-    <div class="row" style="margin-top:10px"><button class="btn primary block" data-act="save-entry">Save to ${isToday ? "today" : "this day"}</button></div>
+    <div class="row" style="margin-top:10px"><button class="btn primary block" data-act="save-entry">Save typed note</button></div>
     <div class="hint" id="micHint"></div>
     ${isToday ? `<div class="extras"><button data-act="song-new">🎸 Song idea</button><button data-act="letter-new">💌 Letter to future me</button><button data-act="trip-new">✈️ Trip</button></div>` : ""}
   </div>`;
@@ -895,6 +905,7 @@ const section = (id, title, extra = "") => `<div class="card"><div class="spread
 async function renderDayPage(date) {
   const isToday = date === dkey();
   if (state.composerDate !== date) { state.draft = ""; state.pendingQ = null; state.pendingAudio = []; }
+  if (!state.draft) { const d = S.get("draft", null); if (d && d.date === date && d.text) state.draft = d.text; }
   state.composerDate = date;
   const head = isToday
     ? `<div class="hero noimg" id="hero"><div class="img" id="heroImg"></div><div class="shade"></div>
@@ -1203,6 +1214,10 @@ async function renderSettings() {
 
 /* ---------- entries ---------- */
 async function saveEntry() {
+  if (state.saving) return; state.saving = true;
+  try { await saveEntryInner(); } finally { state.saving = false; }
+}
+async function saveEntryInner() {
   const ta = $("#draft"); if (!ta) return;
   stopMic(); if (state.recStopping) await state.recStopping;
   const text = ta.value.trim(); if (!text) { toast(state.pendingAudio.length ? "Your voice clip is saved here. Add a few words so it has a note too." : "Say or type something first"); return; }
@@ -1224,8 +1239,8 @@ async function saveEntry() {
   const day = await getDay(date); day.editedAt = Date.now();
   if (state.pendingQ && day.questions) { const q = day.questions.find(x => x.q === state.pendingQ && !x.answered); if (q) q.answered = true; }
   await DB.put("days", day);
-  ta.value = ""; state.draft = ""; state.pendingQ = null; state.pendingAudio = []; setQChip(); audioChip(); hint("");
-  toast("Saved");
+  ta.value = ""; state.draft = ""; rememberDraft(""); state.pendingQ = null; state.pendingAudio = []; setQChip(); audioChip(); hint("");
+  toast("Saved to " + (isToday ? "today" : "this day") + " ✓");
   fillEntries(date); fillSummary(date);
   if (isToday) {
     if (!state.cond) getConditions().then(async c => { if (c) { applyCond(c); await DB.put("entries", e); fillEntries(date); fillWeather(date); } });
@@ -2079,7 +2094,7 @@ document.addEventListener("click", async ev => {
     case "back": history.length > 1 && history.state?.day ? history.back() : (state.dayView = null, render()); break;
     case "open-day": openDay(t.dataset.date); break;
     case "mic": toggleMic(); break;
-    case "mic-stop": stopMic(); hint(""); break;
+    case "mic-stop": stopAndSave(); break;
     case "save-entry": t.disabled = true; try { await saveEntry(); } finally { t.disabled = false; } break;
     case "answer-q": {
       const day = await getDay(state.composerDate); const q = day.questions?.[+t.dataset.i]; if (!q) break;
@@ -2206,13 +2221,17 @@ document.addEventListener("keydown", ev => {
 });
 let jt;
 document.addEventListener("input", ev => {
-  if (ev.target.id === "draft") state.draft = ev.target.value;
+  if (ev.target.id === "draft") { state.draft = ev.target.value; rememberDraft(ev.target.value); }
   if (ev.target.id === "jsearch") { clearTimeout(jt); jt = setTimeout(() => { state.jq = ev.target.value; state.jlimit = 60; fillJournal(); }, 200); }
 });
 window.addEventListener("popstate", () => { if (state.dayView) { state.dayView = null; render(); } else if (state.tripView) { state.tripView = null; render(); } });
 document.addEventListener("visibilitychange", () => {
   if (document.visibilityState === "visible") keepAwake();
-  if (document.visibilityState !== "visible") { stopMic(); if (ON_B44 && vault.keys) syncNow(); return; }
+  if (document.visibilityState !== "visible") {
+    stopMic();
+    const ta = $("#draft"); if (ta && ta.value.trim() && !state.saving) saveEntry();
+    if (ON_B44 && vault.keys) syncNow(); return;
+  }
   if (ON_B44 && vault.keys) syncNow();
   if (state.todayKey !== dkey()) { state.todayKey = dkey(); state.cond = null; if (!state.dayView && state.tab === "today") render(); }
   autoRun();
